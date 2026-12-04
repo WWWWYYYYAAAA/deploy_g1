@@ -27,8 +27,10 @@ deploy_g1 仓库。本目录即独立仓库根目录，不需要外层 unitree_s
   git clone https://github.com/WWWWYYYYAAAA/deploy_g1.git
   cd deploy_g1
 
-使用已有 Python 运行即可（本次验证为 Python 3.10）。程序仍依赖 NumPy、
-ONNX Runtime、CycloneDDS 等已安装运行库，版本清单见 requirements.txt。
+支持 Linux x86_64 电脑和 ARM64（aarch64）板载电脑，Python 3.8–3.12。
+Python 3.8 自动选择 NumPy 1.24.4、ONNX Runtime 1.19.2；较新 Python 使用
+requirements.txt 中对应版本。ONNX Runtime 的 Linux 包要求 glibc >=2.27。
+程序仍依赖 NumPy、ONNX Runtime、CycloneDDS 等已安装运行库。
 部署不需要 Torch、MuJoCo 或训练环境，默认依赖中不安装 Torch。
 
 需要一键安装时，在目标机器显式运行下面命令。安装程序默认创建本目录
@@ -37,6 +39,22 @@ ONNX Runtime、CycloneDDS 等已安装运行库，版本清单见 requirements.t
   python3 install.py
   .venv/bin/python g1_cane_controller.py --dry-run --duration 8
   .venv/bin/python g1_cane_controller.py enp3s0
+
+指定使用 Python 3.8 安装：
+  python3.8 install.py
+如果本目录已有其他 Python 版本的 .venv，安装器会提示版本不匹配；使用
+python3.8 install.py --recreate 可备份旧环境后创建3.8环境，不会静默沿用3.10。
+
+ARM64 缺少 CycloneDDS Python 预编译包时，安装器会准备本机原生 DDS 库并
+编译 Python 绑定，安装位置仍在 .venv 内；不改系统库、不需要 sudo 安装 DDS。
+已有可用的原生安装可通过 CYCLONEDDS_HOME 指定。首次源码构建需要 cmake、
+C 编译器、make 和所选 Python 的头文件；缺少时安装器会明确报出系统依赖。
+Ubuntu 上对应软件包为 build-essential、cmake、python3.8-dev（按实际Python版本替换）；
+若 ensurepip 不可用还需对应的 python3.8-venv。源码构建与依赖下载需要联网。
+日常启动无需手动设置 DDS 库路径，程序优先使用安装器为当前环境准备的库。
+需要主动重新准备源码绑定时可使用 python3.8 install.py --build-dds。
+当前已在 x86_64 上实测 Python 3.8/3.10、预编译包和源码构建两条路径；ARM64
+自动选择逻辑已测试，但尚未在真实 G1 ARM64 板上测量推理/发送频率。
 
 已有依赖时跳过 install.py，直接使用现有 Python：
 
@@ -58,7 +76,10 @@ ONNX Runtime、CycloneDDS 等已安装运行库，版本清单见 requirements.t
 
 手柄及模式
 
-  启动：读取有效 LowState、确认/释放高层运动服务后，持续发送阻尼。
+  启动：读取有效 LowState，使用 MotionSwitcher 释放原运动模式，确认模式名
+        为空后开始持续发送阻尼；日志显示当前模式、释放请求和确认结果。
+        查询或释放失败则报错退出，不进入策略；这是释放控制模式，不是永久
+        停用机器人系统服务。该接管顺序已离线测试，仍需在实机检查确认日志。
   L2+上：第一次进入默认姿态；3 秒内从进入时实测角插值到训练默认角。
          默认阶段 Kp、Kd 均为 policy 标称值的 3 倍。
   松开再按 L2+上：插值完成且最大关节误差 <=0.25rad 后进入 policy。
@@ -80,8 +101,13 @@ CPU ONNX Runtime intra_op=4，inter_op=1，sequential，关闭闲置 spinning。
 同一份 q/PD 在两个推理步之间持续发送；历史/cache 每个推理步仅更新一次。
 LowState 或 policy 结果超过 100ms、worker 故障、NaN/Inf 均切回阻尼。
 重新进入 policy 使用新的 epoch，旧推理结果不能覆盖新模式。
-这是普通 Linux/Python 的定时目标，运行日志报告实际 Hz 和 missed_send_slots，
-不能将离线主机测量视为 G1 部署电脑的硬实时保证。
+每秒显示一次实际循环频率，例如：
+  mode=POLICY | 发送循环=1000.0 Hz | 推理循环=50.0 Hz | 模型调用=50.0 Hz | infer_ms=0.900 | missed_send_slots=0
+三个 Hz 都按最近约1秒的计数差/实际时间差计算：阻尼和初始化时推理进程仍
+循环约50Hz，但模型调用为0Hz；模式切换当秒包含两个阶段，模型调用可能暂时
+显示25Hz等中间值。infer_ms 是最近一次有效推理的耗时。
+这是普通 Linux/Python 的定时目标，慢终端输出或系统负载也可能影响调度；
+日志的 missed_send_slots 会累计跳过的1ms时间槽，不能视为硬实时保证。
 
 输入命令默认范围 vx/vy 为 ±1m/s，yaw rate 为 ±1.25rad/s；摇杆死区 0.08。
 可在首次实机调试时使用较低幅值，例如：
@@ -124,6 +150,8 @@ validation/onnx_pt_parity.json 记录 ONNX/PT连续120步比较结果，最大�
 误差约1.91e-6，覆盖全部三份状态及 reset。
 validation/joint_observation_audit.json 记录再次核对的29关节逐项映射、精确PD、
 观测索引及12帧顺序；SDK状态到位置命令的编号贯通检查与46项回归测试均通过。
+validation/python38_compatibility.json 记录Python版本、架构安装路径和最新回归验证；
+validation/python38_model_parity.json 记录Python3.8/ORT1.19.2与原环境120步对比。
 
 verify_policy.py 用真实模型验证120步 cache 和 reset：
   python3 -E verify_policy.py models/policy_model_20000.onnx
@@ -140,3 +168,5 @@ policy_contract.json 的 sources 文件路径均相对 deploy_g1 仓库根目录
 参考：
   https://github.com/unitreerobotics/unitree_sdk2_python/blob/master/example/g1/low_level/g1_low_level_example.py
   https://onnxruntime.ai/docs/performance/tune-performance/threading.html
+  https://github.com/eclipse-cyclonedds/cyclonedds/tree/0.10.5
+  https://github.com/eclipse-cyclonedds/cyclonedds-python/tree/0.10.2

@@ -458,7 +458,20 @@ def test_worker_preserves_raw_previous_action_and_resets_history_between_epochs(
     assert np.count_nonzero(first[:, 9]) == 0
     latest = shared.read_result(None)
     assert latest.epoch == 3 and latest.count == 3
+    # Four worker loops include the idle damping loop; only three ran a model.
+    assert shared.worker_loops.value == 4
     shared.errors.close()
+
+
+def test_loop_rates_use_elapsed_time_and_distinguish_idle_worker_from_model_calls():
+    meter = controller.LoopRateMeter(10., send_count=200, worker_count=80, model_count=10)
+    assert meter.sample(10.5, 700, 105, 10) is None
+    # Initialization/damping still run the inference loop, without model calls.
+    assert meter.sample(11., 1200, 130, 10) == (1000., 50., 0.)
+    # Use actual elapsed time instead of assuming every report is exactly 1 s.
+    assert meter.sample(12.25, 2450, 190, 70) == (1000., 48., 48.)
+    # A stalled worker must visibly report zero while sending continues.
+    assert meter.sample(13.25, 3450, 190, 70) == (1000., 0., 0.)
 
 
 @pytest.fixture

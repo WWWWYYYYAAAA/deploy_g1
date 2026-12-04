@@ -1,0 +1,62 @@
+{
+  "date": "2026-12-04",
+  "supported_platforms": [
+    "Linux x86_64",
+    "Linux aarch64 (ARM64)"
+  ],
+  "python_version_range": "3.8 through 3.12",
+  "runtime_tested": [
+    {
+      "python": "3.8.20",
+      "host": "x86_64",
+      "onnxruntime": "1.19.2",
+      "numpy": "1.24.4",
+      "regression_tests_passed": 57,
+      "native_dds": "source-built 0.10.5 + Python binding 0.10.2"
+    },
+    {
+      "python": "3.10.12",
+      "host": "x86_64",
+      "onnxruntime": "1.23.2",
+      "numpy": "1.26.4",
+      "regression_tests_passed": 57,
+      "native_dds": "cyclonedds 0.10.2 binary wheel"
+    }
+  ],
+  "python38_binary_wheel_sdk_and_model_checks": "passed on x86_64",
+  "arm64_installation": "uses target-machine CMake build and Python source binding if no usable 0.10.2 binding exists",
+  "arm64_branch_tests": "passed with simulated architecture selection",
+  "arm64_hardware_tested": false,
+  "native_dds_source": {
+    "source": "https://codeload.github.com/eclipse-cyclonedds/cyclonedds/tar.gz/refs/tags/0.10.5",
+    "sha256": "ec3ec898c52b02f939a969cd1a276e219420e5e8419b21cea276db35b4821848",
+    "version": "0.10.5"
+  },
+  "source_binding_installers_tested": [
+    "pip",
+    "uv"
+  ],
+  "local_source_dds_loopback": {
+    "status": "PASS",
+    "domain": 191,
+    "interface": "lo",
+    "topic": "g1_deploy_sdk_check_8693150aa3074fdca4b6d30e4222440a"
+  },
+  "crc_elf_machine_ids": {
+    "crc_amd64.so": 62,
+    "crc_aarch64.so": 183
+  },
+  "live_rate_display": {
+    "interval_seconds": 1,
+    "fields": [
+      "send_loop_hz",
+      "inference_loop_hz",
+      "model_calls_hz",
+      "infer_ms",
+      "missed_send_slots"
+    ],
+    "dry_run_python38": "passed; steady policy approximately 1000/50/50 Hz; target rates are not hard real-time guarantees"
+  },
+  "motion_handover": "CheckMode -> ReleaseMode when active -> CheckMode confirms empty -> low-level damping; failure exits before policy; covered by mock tests",
+  "physical_robot_connected": false
+}

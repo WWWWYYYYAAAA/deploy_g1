@@ -20,6 +20,9 @@ import time
 for _name in ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS"):
     os.environ[_name] = "1"
 import numpy as np
+from dds_runtime import configure_native_dds
+
+configure_native_dds()
 
 HERE = Path(__file__).resolve().parent
 MODEL = HERE / "models" / "policy_model_20000.onnx"
@@ -166,6 +169,9 @@ class SharedBuffers:
         self.ready = context.Event()
         self.stop = context.Event()
         self.failed = context.Value("i", 0, lock=False)
+        # One writer (the worker), one reader (the sender); status only. This
+        # counter also advances while inference is disabled in damping/default.
+        self.worker_loops = context.Value("Q", 0, lock=False)
         self.errors = context.Queue()
 
     def publish_state(self, state, command, core):
@@ -243,6 +249,7 @@ def policy_worker(shared, model_path, default_q, cache_dir):
                     output = np.frombuffer(shared.output.get_obj(), dtype=np.float64)
                     output[:29] = actions
                     output[29:] = (data[69], epoch, time.monotonic() - started, count)
+            shared.worker_loops.value += 1
             deadline += POLICY_DT
             now = time.monotonic()
             if deadline <= now:
@@ -269,6 +276,23 @@ class Deadline:
             self.missed += skipped
             self.next += skipped * SEND_DT
         time.sleep(max(0., self.next - time.monotonic()))
+
+
+class LoopRateMeter:
+    """Completed iterations per actual elapsed second, sampled once a second."""
+    def __init__(self, now, send_count=0, worker_count=0, model_count=0):
+        self.since = now
+        self.counts = (send_count, worker_count, model_count)
+
+    def sample(self, now, send_count, worker_count, model_count):
+        elapsed = now - self.since
+        if elapsed < 1.:
+            return None
+        counts = (send_count, worker_count, model_count)
+        rates = tuple((current - previous) / elapsed
+                      for current, previous in zip(counts, self.counts))
+        self.since, self.counts = now, counts
+        return rates
 
 
 class RobotDDS:
@@ -323,7 +347,9 @@ class RobotDDS:
                 raise RuntimeError(f"MotionSwitcher.CheckMode failed: {status}, {result}")
             if not result["name"]:
                 self.released = True
+                print("[MotionSwitcher] 已确认原运动模式为空，开始底层阻尼控制。", flush=True)
                 return
+            print(f"[MotionSwitcher] 当前运动模式={result['name']}，请求释放原运动控制。", flush=True)
             status, _ = client.ReleaseMode()
             if status != 0:
                 raise RuntimeError(f"MotionSwitcher.ReleaseMode failed: {status}")
@@ -418,10 +444,10 @@ def main():
             last_state = robot.latest
             robot.release_motion()
         print("Ready: DAMPING. L2+Up -> DEFAULT (3x PD); release + L2+Up -> POLICY; L2+Down -> DAMPING.", flush=True)
-        start = report = time.monotonic()
+        start = time.monotonic()
         scheduler = Deadline()
-        count = previous_count = 0
-        previous_policy_count = 0
+        count = 0
+        rate_meter = LoopRateMeter(start, worker_count=shared.worker_loops.value)
         worker_error_reported = False
         last_mode, last_reason = None, None
         synthetic_q = core.default.copy()
@@ -458,7 +484,9 @@ def main():
             if (core.mode, core.reason) != (last_mode, last_reason):
                 print(f"mode={core.mode.name} epoch={core.epoch}: {core.reason}", flush=True)
                 last_mode, last_reason = core.mode, core.reason
-            if now - report >= 2.:
+            policy_count = result.count if result else 0
+            rates = rate_meter.sample(now, count, shared.worker_loops.value, policy_count)
+            if rates is not None:
                 if shared.failed.value and not worker_error_reported:
                     try:
                         detail = shared.errors.get_nowait()
@@ -467,13 +495,13 @@ def main():
                     else:
                         print(f"Inference worker error: {detail}", flush=True)
                         worker_error_reported = True
-                policy_count = result.count if result else 0
-                duration_ms = result.duration * 1000 if result else 0.
-                print(f"send={(count-previous_count)/(now-report):.1f} Hz "
-                      f"policy={(policy_count-previous_policy_count)/(now-report):.1f} Hz "
-                      f"infer={duration_ms:.3f} ms missed_send_slots={scheduler.missed} "
-                      f"state_age={(now-last_state.received)*1000:.1f} ms", flush=True)
-                report, previous_count, previous_policy_count = now, count, policy_count
+                send_hz, worker_hz, model_hz = rates
+                duration_ms = (result.duration * 1000 if result is not None
+                               and core.mode == Mode.POLICY and result.epoch == core.epoch else 0.)
+                print(f"mode={core.mode.name} | 发送循环={send_hz:.1f} Hz | "
+                      f"推理循环={worker_hz:.1f} Hz | 模型调用={model_hz:.1f} Hz | "
+                      f"infer_ms={duration_ms:.3f} | missed_send_slots={scheduler.missed} | "
+                      f"state_age_ms={(now-last_state.received)*1000:.1f}", flush=True)
             scheduler.wait()
         print(f"Stopped: send iterations={count}, missed slots={scheduler.missed}", flush=True)
     finally:

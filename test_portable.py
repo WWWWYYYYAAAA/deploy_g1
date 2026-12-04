@@ -18,7 +18,7 @@ def test_bundled_models_and_training_configs_match_contract(name):
     contract = json.loads((HERE / "policy_contract.json").read_text())
     source = contract["sources"][name]
     path = HERE / source["path"]
-    assert path.resolve().is_relative_to(HERE)
+    path.resolve().relative_to(HERE)  # Raises ValueError if the path escapes the package.
     assert not path.is_symlink()
     assert path.is_file()
     assert hashlib.sha256(path.read_bytes()).hexdigest() == source["sha256"]

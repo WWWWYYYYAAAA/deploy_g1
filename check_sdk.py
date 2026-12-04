@@ -16,6 +16,9 @@ import sys
 import threading
 import time
 import uuid
+from dds_runtime import configure_native_dds
+
+configure_native_dds()
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "vendor" / "unitree_sdk2_python"))
 
@@ -39,8 +42,8 @@ def check_imports() -> dict:
         raise RuntimeError(f"Wrong SDK imported: {sdk_loaded}; expected {sdk_expected}")
     if platform.system() != "Linux" or platform.machine() not in ("x86_64", "aarch64"):
         raise RuntimeError("This deployment supports Linux x86_64/aarch64 CRC libraries")
-    if not (3, 10) <= sys.version_info[:2] <= (3, 12):
-        raise RuntimeError("Expected Python 3.10, 3.11, or 3.12")
+    if not (3, 8) <= sys.version_info[:2] <= (3, 12):
+        raise RuntimeError("Expected Python 3.8 through 3.12")
     crc_libraries = [sdk_expected / "utils" / "lib" / name
                      for name in ("crc_amd64.so", "crc_aarch64.so")]
     if not all(path.is_file() for path in crc_libraries):

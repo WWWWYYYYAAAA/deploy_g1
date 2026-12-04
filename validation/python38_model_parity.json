@@ -1,0 +1,18 @@
+{
+  "python": "3.8.20",
+  "platform_tested": "Linux x86_64",
+  "onnxruntime": "1.19.2",
+  "reference_python": "3.10.12",
+  "reference_onnxruntime": "1.23.2",
+  "steps": 120,
+  "reset_at": 100,
+  "model_sha256": "6b4c83afdf290674c9bca6a6057923c86523aa525d3d805d3883e6776eecfa75",
+  "max_absolute_errors": {
+    "actions": 1.1920928955078125e-06,
+    "cache": 9.5367431640625e-07,
+    "hidden": 6.034970283508301e-07,
+    "height": 1.564621925354004e-07
+  },
+  "status": "PASS",
+  "arm64_execution": "not executed on this x86_64 host"
+}
