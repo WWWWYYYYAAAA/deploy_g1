@@ -222,17 +222,16 @@ def test_remote_wire_layout_and_joystick_deadzone():
 
 
 def test_position_packets_contain_zero_torque_zero_velocity_and_requested_pd():
+    from command_transport import CommandWriter
     dds = RobotDDS.__new__(RobotDDS)
-    motors = [SimpleNamespace() for _ in range(35)]
-    dds.command = SimpleNamespace(motor_cmd=motors, mode_pr=0)
-    dds.crc = SimpleNamespace(Crc=lambda command: 12345)
     sent = []
     dds.publisher = SimpleNamespace(Write=lambda command: sent.append(command) or True)
+    dds.transport = CommandWriter(dds.publisher)
     q, kp, kd = np.arange(29) * .01, np.arange(29) + 10, np.arange(29) + 1
     dds.write(SimpleNamespace(mode_machine=5), q, kp, kd)
-    assert len(sent) == 1 and dds.command.mode_pr == 0 and dds.command.mode_machine == 5
-    assert dds.command.crc == 12345
-    for index, motor in enumerate(motors[:29]):
+    command = sent[0]
+    assert len(sent) == 1 and command.mode_pr == 0 and command.mode_machine == 5
+    for index, motor in enumerate(command.motor_cmd[:29]):
         assert (motor.mode, motor.q, motor.dq, motor.tau, motor.kp, motor.kd) == (
             1, q[index], 0., 0., kp[index], kd[index],
         )
@@ -243,7 +242,7 @@ def sdk_state_receiver():
     """Use the real IDL and CRC, bypassing RobotDDS's network constructor."""
     defaults = pytest.importorskip("unitree_sdk2py.idl.default")
     from unitree_sdk2py.utils.crc import CRC
-    receiver = RobotDDS.__new__(RobotDDS)
+    receiver = controller.StateDecoder.__new__(controller.StateDecoder)
     receiver.latest, receiver.last_tick, receiver.bad_states = None, None, 0
     receiver.crc = CRC()
     message = defaults.unitree_hg_msg_dds__LowState_()
@@ -352,6 +351,70 @@ def test_motion_release_lifecycle_tracks_success_before_later_failure(
     assert receiver.released is expected_released
     assert calls.releases == expected_release_calls
     assert calls.initialized and calls.timeout == 2.
+
+
+def test_receiver_shared_state_preserves_order_timestamps_and_button_priority(core):
+    shared = controller.SharedRobotState(mp.get_context("spawn"))
+    assert shared.read(None) is None
+    original = state(core, 10., L2 | DOWN, np.arange(29) * .01)
+    original = replace(original, dq=np.arange(29, dtype=np.float32),
+                       gyro=np.array([1., 2., 3.]), axes=(.1, .2, .3))
+    shared.publish(original)
+    restored = shared.read(None)
+    for field in ("q", "dq", "quaternion", "gyro"):
+        np.testing.assert_array_equal(getattr(restored, field), getattr(original, field))
+    assert restored.keys == L2 | DOWN and restored.axes == original.axes
+    assert restored.received == 10. and restored.mode_machine == 5
+    # Reading the same packet cannot refresh the watchdog or copy it again.
+    assert shared.read(restored) is restored
+    assert shared.received_count.value == 1
+    to_policy(core)
+    assert_damping(core, core.tick(10.001, restored, result(core, 10.)))
+    assert core.reason == "L2+Down"
+    shared.errors.close()
+
+
+def test_stalled_receiver_lock_cannot_block_sender_and_old_state_expires(core):
+    shared = controller.SharedRobotState(mp.get_context("spawn"))
+    shared.publish(state(core, 2.))
+    previous = shared.read(None)
+    acquired, release = threading.Event(), threading.Event()
+
+    def holder():
+        with shared.data.get_lock():
+            acquired.set()
+            release.wait(2.)
+
+    thread = threading.Thread(target=holder)
+    thread.start()
+    assert acquired.wait(1.)
+    started = time.monotonic()
+    try:
+        assert shared.read(previous) is previous
+        assert time.monotonic() - started < .1
+        to_policy(core)
+        assert_damping(core, core.tick(2.11, previous, result(core, 2.11)))
+        assert core.reason == "stale LowState"
+    finally:
+        release.set()
+        thread.join(2.)
+        shared.errors.close()
+
+
+def test_repeated_policy_buffer_read_returns_same_result_without_new_inference(core):
+    shared = SharedBuffers(mp.get_context("spawn"))
+    with shared.output.get_lock():
+        view = np.frombuffer(shared.output.get_obj(), dtype=np.float64)
+        view[:29] = np.arange(29)
+        view[29:] = (1., 2, .003, 7)
+    previous = shared.read_result(None)
+    assert shared.read_result(previous) is previous
+    with shared.output.get_lock():
+        view[0], view[32] = 45., 8
+    updated = shared.read_result(previous)
+    assert updated is not previous and updated.count == 8 and updated.actions[0] == 45.
+    assert previous.actions[0] == 0.
+    shared.errors.close()
 
 
 @pytest.mark.parametrize("buffer_name", ("input", "output"))

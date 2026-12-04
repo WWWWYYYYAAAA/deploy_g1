@@ -21,6 +21,7 @@ for _name in ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS"):
     os.environ[_name] = "1"
 import numpy as np
 from dds_runtime import configure_native_dds
+from loop_diagnostics import LatestStatusPrinter, LoopTiming
 
 configure_native_dds()
 
@@ -109,6 +110,10 @@ class ControlCore:
         self.start_q = self.default.copy()
         self._up = True  # Startup with a held button cannot initiate movement.
         self.reason = "startup"
+        self.default_kp, self.default_kd = 3. * self.kp, 3. * self.kd
+        self.damping_q = np.zeros(29, dtype=np.float32)
+        self.damping_kp = np.zeros(29, dtype=np.float32)
+        self.damping_gain = np.full(29, self.damping_kd, dtype=np.float32)
 
     def damping(self, reason):
         if self.mode != Mode.DAMPING:
@@ -123,7 +128,7 @@ class ControlCore:
         fresh = 0 <= now - state.received <= self.state_timeout
         if force_damping or down or not fresh or not worker_ok:
             self.damping("L2+Down" if down else "shutdown" if force_damping else
-                         "stale LowState" if not fresh else "inference worker fault")
+                         "stale LowState" if not fresh else "inference/receiver worker fault")
         elif rising:
             if self.mode == Mode.DAMPING:
                 self.mode, self.since = Mode.DEFAULT, now
@@ -157,8 +162,8 @@ class ControlCore:
         if self.mode == Mode.DEFAULT:
             ratio = min(max((now - self.since) / self.init_seconds, 0.), 1.)
             q = (1. - ratio) * self.start_q + ratio * self.default
-            return q, 3. * self.kp, 3. * self.kd
-        return np.zeros(29, dtype=np.float32), np.zeros(29, dtype=np.float32), np.full(29, self.damping_kd, dtype=np.float32)
+            return q, self.default_kp, self.default_kd
+        return self.damping_q, self.damping_kp, self.damping_gain
 
 
 class SharedBuffers:
@@ -192,7 +197,10 @@ class SharedBuffers:
         if not lock.acquire(False):
             return previous
         try:
-            data = np.frombuffer(self.output.get_obj(), dtype=np.float64).copy()
+            view = np.frombuffer(self.output.get_obj(), dtype=np.float64)
+            if not view[32] or (previous is not None and view[32] == previous.count):
+                return previous
+            data = view.copy()
         finally:
             lock.release()
         if not data[32]:
@@ -267,6 +275,7 @@ class Deadline:
     def __init__(self):
         self.next = time.monotonic()
         self.missed = 0
+        self.lateness = 0.
 
     def wait(self):
         self.next += SEND_DT
@@ -276,6 +285,7 @@ class Deadline:
             self.missed += skipped
             self.next += skipped * SEND_DT
         time.sleep(max(0., self.next - time.monotonic()))
+        self.lateness = max(0., time.monotonic() - self.next)
 
 
 class LoopRateMeter:
@@ -295,26 +305,17 @@ class LoopRateMeter:
         return rates
 
 
-class RobotDDS:
-    def __init__(self, interface):
-        from unitree_sdk2py.core.channel import ChannelFactoryInitialize, ChannelPublisher, ChannelSubscriber
-        from unitree_sdk2py.idl.unitree_hg.msg.dds_ import LowCmd_, LowState_
-        from unitree_sdk2py.idl.default import unitree_hg_msg_dds__LowCmd_
-        from unitree_sdk2py.utils.crc import CRC
-        ChannelFactoryInitialize(0, interface)
+class StateDecoder:
+    """Validate raw SDK state in the receiver process, never in the sender."""
+    def __init__(self):
+        from command_transport import FastCRC
         self.latest = None
-        self.released = False
         self.last_tick = None
         self.bad_states = 0
-        self.crc = CRC()
-        self.command = unitree_hg_msg_dds__LowCmd_()
-        self.command.mode_pr = 0
-        self.subscriber = ChannelSubscriber("rt/lowstate", LowState_)
-        self.subscriber.Init(self.on_state, 1)
-        self.publisher = ChannelPublisher("rt/lowcmd", LowCmd_)
-        self.publisher.Init()
+        self.crc = FastCRC()
 
     def on_state(self, message):
+        received = time.monotonic()
         try:
             if message.tick == self.last_tick:
                 return
@@ -331,12 +332,116 @@ class RobotDDS:
             if not .5 <= np.linalg.norm(quaternion) <= 1.5:
                 raise ValueError("Invalid IMU quaternion")
             keys, axes = parse_remote(message.wireless_remote)
-            self.latest = RobotState(q, dq, quaternion, gyro, keys, axes, time.monotonic(), message.mode_machine)
+            self.latest = RobotState(q, dq, quaternion, gyro, keys, axes, received, message.mode_machine)
             self.last_tick = message.tick
         except (ValueError, TypeError, IndexError):
             self.bad_states += 1
 
-    def release_motion(self):
+
+class SharedRobotState:
+    """Latest validated state only; sender never waits for the receiver lock."""
+    def __init__(self, context):
+        self.data = context.Array("d", 72)
+        self.stop = context.Event()
+        self.failed = context.Value("i", 0, lock=False)
+        self.bad_states = context.Value("Q", 0, lock=False)
+        self.received_count = context.Value("Q", 0, lock=False)
+        self.errors = context.Queue()
+        self._last_sequence = 0
+
+    def publish(self, state):
+        with self.data.get_lock():
+            data = np.frombuffer(self.data.get_obj(), dtype=np.float64)
+            data[:29], data[29:58] = state.q, state.dq
+            data[58:62], data[62:65] = state.quaternion, state.gyro
+            data[65:68] = state.axes
+            data[68:71] = (state.keys, state.received, state.mode_machine)
+            data[71] += 1
+        self.received_count.value += 1
+
+    def read(self, previous):
+        lock = self.data.get_lock()
+        if not lock.acquire(False):
+            return previous
+        try:
+            view = np.frombuffer(self.data.get_obj(), dtype=np.float64)
+            if view[71] == self._last_sequence:
+                return previous
+            data = view.copy()
+            self._last_sequence = data[71]
+        finally:
+            lock.release()
+        return RobotState(data[:29].astype(np.float32), data[29:58].astype(np.float32),
+                          data[58:62].astype(np.float32), data[62:65].astype(np.float32),
+                          int(data[68]), tuple(data[65:68]), data[69], int(data[70]))
+
+
+def state_receiver_worker(shared, interface, domain=0, topic="rt/lowstate"):
+    """Own all high-rate LowState deserialization/CRC in a separate Python GIL."""
+    signal.signal(signal.SIGINT, signal.SIG_IGN)
+    subscriber = None
+    try:
+        from unitree_sdk2py.core.channel import ChannelFactoryInitialize, ChannelSubscriber
+        from unitree_sdk2py.idl.unitree_hg.msg.dds_ import LowState_
+        ChannelFactoryInitialize(domain, interface)
+        decoder = StateDecoder()
+
+        def on_state(message):
+            previous = decoder.latest
+            decoder.on_state(message)
+            shared.bad_states.value = decoder.bad_states
+            if decoder.latest is not previous:
+                shared.publish(decoder.latest)
+
+        subscriber = ChannelSubscriber(topic, LowState_)
+        # No extra Python queue/thread: this process only receives state.
+        subscriber.Init(on_state, 0)
+        while not shared.stop.wait(.1):
+            pass
+    except BaseException as error:
+        shared.failed.value = 1
+        shared.errors.put(f"{type(error).__name__}: {error}")
+    finally:
+        if subscriber:
+            subscriber.Close()
+
+
+class RobotDDS:
+    def __init__(self, interface, *, domain=0, state_topic="rt/lowstate", command_topic="rt/lowcmd"):
+        from command_transport import CommandWriter
+        from unitree_sdk2py.core.channel import ChannelFactoryInitialize, ChannelPublisher
+        from unitree_sdk2py.idl.unitree_hg.msg.dds_ import LowCmd_
+        self.released = False
+        self._latest = None
+        context = mp.get_context("spawn")
+        self.receiver = SharedRobotState(context)
+        self.receiver_process = context.Process(target=state_receiver_worker,
+            args=(self.receiver, interface, domain, state_topic), name="g1-state-receiver", daemon=True)
+        self.receiver_process.start()
+        self.publisher = None
+        try:
+            ChannelFactoryInitialize(domain, interface)
+            self.publisher = ChannelPublisher(command_topic, LowCmd_)
+            self.publisher.Init()
+            self.transport = CommandWriter(self.publisher)
+        except BaseException:
+            self.close()
+            raise
+
+    @property
+    def latest(self):
+        self._latest = self.receiver.read(self._latest)
+        return self._latest
+
+    @property
+    def bad_states(self):
+        return self.receiver.bad_states.value
+
+    @property
+    def receiver_ok(self):
+        return not self.receiver.failed.value and self.receiver_process.is_alive()
+
+    def release_motion(self, log=print):
         from unitree_sdk2py.comm.motion_switcher.motion_switcher_client import MotionSwitcherClient
         client = MotionSwitcherClient()
         client.SetTimeout(2.)
@@ -347,9 +452,9 @@ class RobotDDS:
                 raise RuntimeError(f"MotionSwitcher.CheckMode failed: {status}, {result}")
             if not result["name"]:
                 self.released = True
-                print("[MotionSwitcher] 已确认原运动模式为空，开始底层阻尼控制。", flush=True)
+                log("[MotionSwitcher] 已确认原运动模式为空，开始底层阻尼控制。")
                 return
-            print(f"[MotionSwitcher] 当前运动模式={result['name']}，请求释放原运动控制。", flush=True)
+            log(f"[MotionSwitcher] 当前运动模式={result['name']}，请求释放原运动控制。")
             status, _ = client.ReleaseMode()
             if status != 0:
                 raise RuntimeError(f"MotionSwitcher.ReleaseMode failed: {status}")
@@ -360,19 +465,16 @@ class RobotDDS:
         raise RuntimeError("Motion service still active after five release attempts")
 
     def write(self, state, target, kp, kd):
-        self.command.mode_machine = state.mode_machine
-        for index in range(29):
-            motor = self.command.motor_cmd[index]
-            motor.mode, motor.q = 1, float(target[index])
-            motor.dq, motor.tau = 0., 0.
-            motor.kp, motor.kd = float(kp[index]), float(kd[index])
-        self.command.crc = self.crc.Crc(self.command)
-        if not self.publisher.Write(self.command):
-            raise RuntimeError("LowCmd DDS write failed")
+        self.transport.write(state, target, kp, kd)
 
     def close(self):
-        self.subscriber.Close()
-        self.publisher.Close()
+        self.receiver.stop.set()
+        self.receiver_process.join(1.)
+        if self.receiver_process.is_alive():
+            self.receiver_process.terminate()
+            self.receiver_process.join(1.)
+        if self.publisher:
+            self.publisher.Close()
 
 
 def main():
@@ -415,6 +517,7 @@ def main():
                               name="g1-policy-50hz", daemon=True)
     process.start()
     robot, last_state, result = None, None, None
+    status_printer = LatestStatusPrinter()
     stopping = False
 
     def stop(signum, frame):
@@ -436,24 +539,35 @@ def main():
             robot = RobotDDS(args.interface)
             deadline = time.monotonic() + 10.
             while robot.latest is None and time.monotonic() < deadline and not stopping:
+                if not robot.receiver_ok:
+                    try:
+                        detail = robot.receiver.errors.get(timeout=.2)
+                    except Empty:
+                        detail = "receiver process stopped"
+                    raise RuntimeError(f"LowState receiver failed: {detail}")
                 time.sleep(.01)
             if robot.latest is None:
                 raise RuntimeError(f"No valid PR G1-29 LowState in 10 s (rejected={robot.bad_states})")
             if stopping:
                 return
             last_state = robot.latest
-            robot.release_motion()
-        print("Ready: DAMPING. L2+Up -> DEFAULT (3x PD); release + L2+Up -> POLICY; L2+Down -> DAMPING.", flush=True)
+            robot.release_motion(log=status_printer.submit_event)
+        status_printer.submit_event("Ready: DAMPING. L2+Up -> DEFAULT (3x PD); release + L2+Up -> POLICY; L2+Down -> DAMPING.")
         start = time.monotonic()
         scheduler = Deadline()
         count = 0
         rate_meter = LoopRateMeter(start, worker_count=shared.worker_loops.value)
+        timing = LoopTiming()
+        rx_report_time = start
+        rx_report_count = robot.receiver.received_count.value if robot else 0
         worker_error_reported = False
+        receiver_error_reported = False
         last_mode, last_reason = None, None
         synthetic_q = core.default.copy()
         last_target = synthetic_q.copy()
+        last_axes, command = None, np.zeros(4, dtype=np.float32)
         while not stopping:
-            now = time.monotonic()
+            loop_started = now = time.monotonic()
             elapsed = now - start
             if args.dry_run:
                 if elapsed >= args.duration:
@@ -474,17 +588,25 @@ def main():
             # snapshots so a new sample is never mistaken for a future one.
             now = time.monotonic()
             target, kp, kd = core.tick(now, last_state, result,
-                                       worker_ok=not shared.failed.value and process.is_alive())
-            shared.publish_state(last_state, joystick_command(last_state.axes, limits=limits), core)
+                                       worker_ok=(not shared.failed.value and process.is_alive()
+                                                  and (robot is None or robot.receiver_ok)))
+            if last_state.axes != last_axes:
+                command = joystick_command(last_state.axes, limits=limits)
+                last_axes = last_state.axes
+            shared.publish_state(last_state, command, core)
+            work_seconds = time.monotonic() - loop_started
             if robot:
                 robot.write(last_state, target, kp, kd)
+            timing.add(work_seconds, robot.transport.last_prepare_seconds if robot else 0.,
+                       robot.transport.last_write_seconds if robot else 0., scheduler.lateness)
             if core.mode != Mode.DAMPING:
                 last_target = target.copy()
             count += 1
             if (core.mode, core.reason) != (last_mode, last_reason):
-                print(f"mode={core.mode.name} epoch={core.epoch}: {core.reason}", flush=True)
+                status_printer.submit_event(f"mode={core.mode.name} epoch={core.epoch}: {core.reason}")
                 last_mode, last_reason = core.mode, core.reason
             policy_count = result.count if result else 0
+            now = time.monotonic()
             rates = rate_meter.sample(now, count, shared.worker_loops.value, policy_count)
             if rates is not None:
                 if shared.failed.value and not worker_error_reported:
@@ -493,17 +615,29 @@ def main():
                     except Empty:
                         pass
                     else:
-                        print(f"Inference worker error: {detail}", flush=True)
+                        status_printer.submit_event(f"Inference worker error: {detail}")
                         worker_error_reported = True
+                if robot and robot.receiver.failed.value and not receiver_error_reported:
+                    try:
+                        detail = robot.receiver.errors.get_nowait()
+                    except Empty:
+                        pass
+                    else:
+                        status_printer.submit_event(f"LowState receiver error: {detail}")
+                        receiver_error_reported = True
                 send_hz, worker_hz, model_hz = rates
                 duration_ms = (result.duration * 1000 if result is not None
                                and core.mode == Mode.POLICY and result.epoch == core.epoch else 0.)
-                print(f"mode={core.mode.name} | 发送循环={send_hz:.1f} Hz | "
+                rx_count = robot.receiver.received_count.value if robot else 0
+                rx_hz = (rx_count - rx_report_count) / (now - rx_report_time)
+                rx_report_count, rx_report_time = rx_count, now
+                status_printer.submit(f"mode={core.mode.name} | 发送循环={send_hz:.1f} Hz | "
                       f"推理循环={worker_hz:.1f} Hz | 模型调用={model_hz:.1f} Hz | "
                       f"infer_ms={duration_ms:.3f} | missed_send_slots={scheduler.missed} | "
-                      f"state_age_ms={(now-last_state.received)*1000:.1f}", flush=True)
+                      f"state_age_ms={(now-last_state.received)*1000:.1f} | "
+                      f"接收={rx_hz:.1f} Hz | {timing.report()}")
             scheduler.wait()
-        print(f"Stopped: send iterations={count}, missed slots={scheduler.missed}", flush=True)
+        status_printer.submit_event(f"Stopped: send iterations={count}, missed slots={scheduler.missed}")
     finally:
         # Give the robot damping frames before destroying DDS. No inference join
         # occurs until damping is already sent; SIGKILL cannot run this cleanup.
@@ -519,7 +653,7 @@ def main():
                         q, kp, kd = core.tick(time.monotonic(), state, force_damping=True)
                         robot.write(state, q, kp, kd)
                     except Exception as error:
-                        print(f"Shutdown damping write failed: {error}", flush=True)
+                        status_printer.submit_event(f"Shutdown damping write failed: {error}")
                         break
                     scheduler.wait()
         shared.stop.set()
@@ -529,6 +663,7 @@ def main():
             process.join(1.)
         if robot:
             robot.close()
+        status_printer.close()
         if shared.failed.value:
             print("Inference worker failed; restart after checking its inputs/environment.", flush=True)
 

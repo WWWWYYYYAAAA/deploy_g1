@@ -96,9 +96,14 @@ policy 下发送 q=default+scale*action、训练 PD、dq=0、tau=0，由电机�
 调度
 
 主进程负责 SDK LowCmd，周期 1ms；独立 spawn 子进程每 20ms 推理一次。
+另一个独立进程负责 LowState 的 DDS 反序列化、CRC、状态和手柄解析，避免
+高频状态接收回调与发送循环争用同一个 Python GIL。接收进程退出会切回阻尼。
 CPU ONNX Runtime intra_op=4，inter_op=1，sequential，关闭闲置 spinning。
-主进程共享内存读写使用非阻塞锁；不等待模型执行或 cache 文件写入。
+主进程共享内存读写使用非阻塞锁；不等待模型执行、状态接收或 cache 文件写入。
 同一份 q/PD 在两个推理步之间持续发送；历史/cache 每个推理步仅更新一次。
+命令 q/PD/mode 未变化时复用 CRC 和 SDK 原始序列化结果，每个1ms周期仍调用
+真正的 SDK DDS Write；目标、PD或模式改变立即重建，初始化插值仍逐周期更新。
+CRC 使用同一SDK算法和字段打包，仅去除Python逐字节转换；未关闭校验。
 LowState 或 policy 结果超过 100ms、worker 故障、NaN/Inf 均切回阻尼。
 重新进入 policy 使用新的 epoch，旧推理结果不能覆盖新模式。
 每秒显示一次实际循环频率，例如：
@@ -106,8 +111,27 @@ LowState 或 policy 结果超过 100ms、worker 故障、NaN/Inf 均切回阻尼
 三个 Hz 都按最近约1秒的计数差/实际时间差计算：阻尼和初始化时推理进程仍
 循环约50Hz，但模型调用为0Hz；模式切换当秒包含两个阶段，模型调用可能暂时
 显示25Hz等中间值。infer_ms 是最近一次有效推理的耗时。
-这是普通 Linux/Python 的定时目标，慢终端输出或系统负载也可能影响调度；
-日志的 missed_send_slots 会累计跳过的1ms时间槽，不能视为硬实时保证。
+日志另外显示有效状态的接收Hz，以及各阶段微秒耗时的“平均/最大”：
+  work_us：读取状态/策略结果、手柄和状态机、共享内存准备。
+  prepare_us：命令字段更新、CRC或缓存检查。
+  write_us：SDK DDS Write（新命令第一次发送也包含序列化）。
+  wake_late_us：实际唤醒时间超过计划发送时刻的延迟。
+例如 write_us=8.0/60.0 表示最近一秒平均8微秒、最大60微秒。这些字段便于
+区分DDS发送开销和操作系统调度延迟。周期日志在后台输出，慢终端不会阻塞
+发送；只保留最新一条周期状态，模式/故障事件另外使用有界队列。
+这是普通 Linux/Python 的定时目标，系统负载仍可能影响调度。missed_send_slots
+累计跳过的1ms时间槽，频率和耗时测量不能视为硬实时保证。
+
+如果 ARM 部署只达到约200Hz，更新代码后先测本机完整 DDS 路径：
+  git pull --ff-only
+  python3 benchmark_transport.py --duration 9 --output /tmp/g1_transport.json
+测试固定使用 lo、domain 194 和随机非机器人话题，包含500Hz模拟LowState、
+独立接收进程、真实4线程ONNX、阻尼/默认/policy三个阶段，并在订阅端统计
+真正收到的命令Hz；不调用 MotionSwitcher，不给机器人发命令。
+随后按原方式部署即可，无新增依赖：
+  python3 g1_cane_controller.py eth0
+若频率仍低，请保留包含 work_us/prepare_us/write_us/wake_late_us 的日志，
+对照本机测试结果定位；不要把仅 --dry-run 达到1000Hz当作真实DDS验证。
 
 输入命令默认范围 vx/vy 为 ±1m/s，yaw rate 为 ±1.25rad/s；摇杆死区 0.08。
 可在首次实机调试时使用较低幅值，例如：
@@ -137,7 +161,7 @@ observation_history[12,97]、previous_action[29]、epoch、policy_steps 和模�
 
 回归测试可选；若缺少 pytest，可手动安装 requirements-dev.txt 后运行：
   python3 -m pip install -r requirements-dev.txt
-  python3 -E -m pytest -q test_controller.py test_portable.py
+  python3 -E -m pytest -q
 
 check_sdk --loopback 仅用 lo、domain 191、随机测试 topic。
 benchmark_dds.py 使用 lo、domain 192、随机测试 topic，同时运行4线程50Hz推理：
@@ -146,11 +170,16 @@ benchmark_dds.py 使用 lo、domain 192、随机测试 topic，同时运行4线�
 随包 validation/dds_loopback.json 记录的一次5秒测量发送/接收999.39Hz，
 无丢包或CRC错误；跳过3个1ms调度槽，最大发送间隔3.84ms，推理50Hz。
 该测量不包含实机LowState解析和物理网络，应在实际部署电脑重复测量。
+validation/transport_loopback_python310.json 和 transport_loopback_python38.json
+记录独立状态接收、真实DDS及真实ONNX的完整本机测试：x86上9秒发送约
+999.5/999.7Hz，接收命令频率基本一致，CRC错误0；尚未实测ARM板或机器人网络。
+此轮80项回归测试在Python3.8和3.10均通过，覆盖CRC/线格式等价、命令缓存失效、
+状态接收时间戳与非阻塞读取、手柄/超时阻尼，以及慢终端下的日志行为。
 validation/onnx_pt_parity.json 记录 ONNX/PT连续120步比较结果，最大动作绝对
 误差约1.91e-6，覆盖全部三份状态及 reset。
 validation/joint_observation_audit.json 记录再次核对的29关节逐项映射、精确PD、
 观测索引及12帧顺序；SDK状态到位置命令的编号贯通检查与46项回归测试均通过。
-validation/python38_compatibility.json 记录Python版本、架构安装路径和最新回归验证；
+validation/python38_compatibility.json 记录Python版本、架构安装路径和兼容性验证；
 validation/python38_model_parity.json 记录Python3.8/ORT1.19.2与原环境120步对比。
 
 verify_policy.py 用真实模型验证120步 cache 和 reset：

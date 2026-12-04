@@ -1,0 +1,185 @@
+{
+  "platform": "Linux-6.8.0-149-generic-x86_64-with-glibc2.2.5",
+  "machine": "x86_64",
+  "python": "3.8.20",
+  "interface": "lo",
+  "domain": 194,
+  "state_topic": "g1_local_benchmark_e18a9200f2d0401d8e331ecc1a586693_state",
+  "command_topic": "g1_local_benchmark_e18a9200f2d0401d8e331ecc1a586693_command",
+  "target_send_hz": 1000,
+  "target_state_hz": 500.0,
+  "target_policy_hz": 50,
+  "physical_robot_connected": false,
+  "measurement": "successful SDK writes and commands delivered to a local DDS reader",
+  "limits": "Synthetic localhost load; not an ARM or physical-robot timing guarantee.",
+  "windows": [
+    {
+      "elapsed": 1.0000857210252434,
+      "mode": "DAMPING",
+      "reason": "startup",
+      "send_hz": 1000.9142006085432,
+      "received_hz": 999.914286322221,
+      "state_rx_hz": 499.9571431611105,
+      "model_hz": 0.0,
+      "work_ms_p50_p99": [
+        0.03323284909129143,
+        0.09991112165153027
+      ],
+      "prepare_ms_mean": 0.0025918032717216506,
+      "write_ms_mean": 0.007103971130289993,
+      "write_ms_max": 0.32730610109865665,
+      "state_age_ms": 1.3435289729386568,
+      "missed_send_slots": 0,
+      "crc_errors": 0
+    },
+    {
+      "elapsed": 2.0010859600733966,
+      "mode": "DAMPING",
+      "reason": "startup",
+      "send_hz": 999.9997611907132,
+      "received_hz": 999.9997611907132,
+      "state_rx_hz": 500.49938097557174,
+      "model_hz": 0.0,
+      "work_ms_p50_p99": [
+        0.03426498733460903,
+        0.07926207035779953
+      ],
+      "prepare_ms_mean": 0.0024113446366149827,
+      "write_ms_mean": 0.006786252434303115,
+      "write_ms_max": 0.0245068222284317,
+      "state_age_ms": 0.39814203046262264,
+      "missed_send_slots": 0,
+      "crc_errors": 0
+    },
+    {
+      "elapsed": 3.0010886071249843,
+      "mode": "DAMPING",
+      "reason": "startup",
+      "send_hz": 999.9973529554192,
+      "received_hz": 999.9973529554192,
+      "state_rx_hz": 499.9986764777096,
+      "model_hz": 0.0,
+      "work_ms_p50_p99": [
+        0.03257300704717636,
+        0.07807627785950899
+      ],
+      "prepare_ms_mean": 0.00234973500482738,
+      "write_ms_mean": 0.006858371198177338,
+      "write_ms_max": 0.03965618088841438,
+      "state_age_ms": 0.42550405487418175,
+      "missed_send_slots": 0,
+      "crc_errors": 0
+    },
+    {
+      "elapsed": 4.001260356046259,
+      "mode": "DEFAULT",
+      "reason": "moving to default pose",
+      "send_hz": 999.8282805713515,
+      "received_hz": 999.8282805713515,
+      "state_rx_hz": 499.9141402856757,
+      "model_hz": 0.0,
+      "work_ms_p50_p99": [
+        0.2120960270985961,
+        0.31309432350099087
+      ],
+      "prepare_ms_mean": 0.03314394783228636,
+      "write_ms_mean": 0.14475532551296055,
+      "write_ms_max": 0.319531187415123,
+      "state_age_ms": 0.4497598856687546,
+      "missed_send_slots": 0,
+      "crc_errors": 0
+    },
+    {
+      "elapsed": 5.002251429017633,
+      "mode": "DEFAULT",
+      "reason": "moving to default pose",
+      "send_hz": 997.0118884652038,
+      "received_hz": 997.0118884652038,
+      "state_rx_hz": 498.5059442326019,
+      "model_hz": 0.0,
+      "work_ms_p50_p99": [
+        0.23323600180447102,
+        0.369090330787003
+      ],
+      "prepare_ms_mean": 0.03561068663116029,
+      "write_ms_mean": 0.16339572602864316,
+      "write_ms_max": 0.3189800772815943,
+      "state_age_ms": 1.4296139124780893,
+      "missed_send_slots": 3,
+      "crc_errors": 0
+    },
+    {
+      "elapsed": 6.003096179105341,
+      "mode": "DEFAULT",
+      "reason": "moving to default pose",
+      "send_hz": 1000.155118875608,
+      "received_hz": 1000.155118875608,
+      "state_rx_hz": 500.57713741926034,
+      "model_hz": 0.0,
+      "work_ms_p50_p99": [
+        0.19760802388191223,
+        0.33643306232988834
+      ],
+      "prepare_ms_mean": 0.018762349691632745,
+      "write_ms_mean": 0.08377725617600965,
+      "write_ms_max": 0.25515700690448284,
+      "state_age_ms": 0.23008999414741993,
+      "missed_send_slots": 3,
+      "crc_errors": 0
+    },
+    {
+      "elapsed": 7.003103997092694,
+      "mode": "POLICY",
+      "reason": "policy",
+      "send_hz": 999.9921820737678,
+      "received_hz": 999.9921820737678,
+      "state_rx_hz": 499.9960910368839,
+      "model_hz": 47.999624739540856,
+      "work_ms_p50_p99": [
+        0.044684973545372486,
+        0.29031900921836495
+      ],
+      "prepare_ms_mean": 0.004724930506199598,
+      "write_ms_mean": 0.016116057755425572,
+      "write_ms_max": 0.24470803327858448,
+      "state_age_ms": 0.38931495510041714,
+      "missed_send_slots": 3,
+      "crc_errors": 0
+    },
+    {
+      "elapsed": 8.00311162113212,
+      "mode": "POLICY",
+      "reason": "policy",
+      "send_hz": 999.9923760186991,
+      "received_hz": 999.9923760186991,
+      "state_rx_hz": 499.99618800934957,
+      "model_hz": 49.999618800934954,
+      "work_ms_p50_p99": [
+        0.05141855217516422,
+        0.35819187527522445
+      ],
+      "prepare_ms_mean": 0.005398857640102506,
+      "write_ms_mean": 0.01726135751232505,
+      "write_ms_max": 0.262601999565959,
+      "state_age_ms": 0.385727034881711,
+      "missed_send_slots": 3,
+      "crc_errors": 0
+    }
+  ],
+  "duration_seconds": 9.000054772943258,
+  "send_count": 8997,
+  "received_count": 8997,
+  "state_rx_count": 4499,
+  "send_hz": 999.6605828497353,
+  "missed_send_slots": 3,
+  "crc_errors": 0,
+  "bad_states": 0,
+  "modes_seen": [
+    "DAMPING",
+    "DEFAULT",
+    "POLICY"
+  ],
+  "stopped_by_signal": false,
+  "status": "PASS",
+  "date": "2026-12-04"
+}
