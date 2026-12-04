@@ -1,0 +1,46 @@
+{
+  "model": "/home/yian/player/unitree_rl_mjlab/logs/rsl_rl/g1_cane_terrain_v6/2026-12-03_09-04-14/export/policy_model_20000.onnx",
+  "model_sha256": "6b4c83afdf290674c9bca6a6057923c86523aa525d3d805d3883e6776eecfa75",
+  "steps": 120,
+  "reset_at": 110,
+  "input_shapes": {
+    "obs": [
+      1,
+      1164
+    ],
+    "cache": [
+      1,
+      90,
+      55
+    ],
+    "h_in": [
+      1,
+      1,
+      350
+    ],
+    "height_in": [
+      1,
+      160
+    ]
+  },
+  "onnx_threads": {
+    "intra_op": 4,
+    "inter_op": 1,
+    "execution": "sequential"
+  },
+  "latency_ms_p50_p95_p99_max": {
+    "p50": 0.23654599999999998,
+    "p95": 0.274642,
+    "p99": 0.31078767,
+    "max": 0.316353
+  },
+  "torchscript_parity": true,
+  "max_absolute_error": {
+    "actions": 1.9073486328125e-06,
+    "cache": 2.86102294921875e-06,
+    "hidden": 1.1324882507324219e-06,
+    "height": 2.086162567138672e-07
+  },
+  "state_reset_and_snapshot": "passed",
+  "note": "Offline host timings; verify deadlines separately on the deployment computer."
+}

@@ -1,0 +1,7 @@
+# Linux CPU deployment; Python 3.10 validated, 3.11/3.12 supported candidates.
+numpy==1.26.4
+onnxruntime==1.23.2
+cyclonedds==0.10.2
+opencv-python==4.11.0.86
+PyYAML==6.0.3
+# SDK source is bundled in vendor/ and imported directly; no SDK pip install.

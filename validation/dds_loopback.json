@@ -1,0 +1,71 @@
+{
+  "scope": {
+    "interface": "lo",
+    "domain": 192,
+    "topic": "g1_deploy_benchmark_70f89ddc571648e8b94a1503e99b6adb",
+    "requested_seconds": 5.0,
+    "sender_pid": 369255
+  },
+  "sender": {
+    "count": 4997,
+    "elapsed_seconds": 5.00005234987475,
+    "effective_hz": 999.3895364165885,
+    "fill_crc_write_ms": {
+      "p50": 0.2895828802138567,
+      "p95": 0.34099798649549484,
+      "p99": 0.4997710511088371,
+      "max": 0.7749870419502258
+    },
+    "interval_ms": {
+      "p50": 0.9999568574130535,
+      "p95": 1.0018099565058947,
+      "p99": 1.004889386240393,
+      "max": 3.839551005512476
+    },
+    "wake_lateness_ms": {
+      "p50": 0.052508898079395294,
+      "p95": 0.05507045425474644,
+      "p99": 0.058366367593407624,
+      "max": 2.8928318060934544
+    },
+    "write_over_1ms": 0,
+    "wake_over_1ms": 1,
+    "skipped_1ms_slots": 3
+  },
+  "receiver": {
+    "count": 4997,
+    "unique_count": 4997,
+    "effective_hz": 999.3895364165885,
+    "missing_sequences": 0,
+    "duplicate_sequences": 0,
+    "crc_errors": 0,
+    "interval_ms": {
+      "p50": 0.999491079710424,
+      "p95": 1.0291769867762923,
+      "p99": 1.1403858894482255,
+      "max": 4.32493700645864
+    }
+  },
+  "independent_50hz_policy_process": {
+    "steps": 250,
+    "effective_hz": 50.0,
+    "inference_ms": {
+      "p50": 0.4441214259713888,
+      "p95": 0.9274930227547882,
+      "p99": 1.0758855124004185,
+      "max": 1.2111698742955923
+    },
+    "interval_ms": {
+      "p50": 19.999905955046415,
+      "p95": 20.005434658378363,
+      "p99": 20.023458916693926,
+      "max": 20.045111887156963
+    },
+    "inference_over_20ms": 0,
+    "skipped_20ms_slots": 0,
+    "intra_op_threads": 4,
+    "inter_op_threads": 1,
+    "pid": 369288
+  },
+  "limitation": "Localhost LowCmd roundtrip; excludes real LowState parsing, physical network, and robot actuation. Standard Linux/Python timing is not a hard real-time guarantee."
+}

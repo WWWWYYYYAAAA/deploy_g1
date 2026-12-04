@@ -1,0 +1,19 @@
+Unitree SDK2 Python vendored for the self-contained G1 deployment package.
+
+Upstream: https://github.com/unitreerobotics/unitree_sdk2_python
+Source checkout revision: 814556d15970dd2ecf1c9984e845ca02ab07e206
+SDK package version: 1.0.1
+
+Included: complete unitree_sdk2py package source and resources, the original
+BSD-3-Clause LICENSE, upstream README.md, setup.py, and pyproject.toml.
+Python bytecode/cache files are not part of the source bundle.
+
+Local packaging changes to setup.py only:
+- Resolve README.md relative to setup.py for reliable metadata loading.
+- Include utils/lib/*.so in package_data so wheels retain both crc_amd64.so
+  and crc_aarch64.so. Runtime SDK Python code and the CRC binaries are unchanged.
+
+The controller imports this directory directly and checks that imports come
+from this source. No SDK pip installation is needed. Copy source without .venv;
+the optional Python install.py prepares third-party dependencies on the target
+computer. Dependency installation needs a package index or a populated cache.

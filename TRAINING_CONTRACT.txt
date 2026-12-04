@@ -1,0 +1,181 @@
+G1 cane terrain V6 / model_20000 训练与实机接口核对
+核对日期：2026-12-04（Asia/Shanghai）
+
+本文件说明训练契约；精确数值、29 个关节数组及模型 SHA-256 见同目录
+policy_contract.json。该 JSON 从指定 run 的 params/env.yaml、params/agent.yaml
+以及指定 ONNX 的元数据和输入输出导出，不依赖其他 checkpoint 的配置。
+
+部署目录可独立复制使用；运行所需模型、配置、SDK 源码均在 deploy_g1 内。
+当前随包文件（相对 deploy_g1 仓库根目录）：
+  models/policy_model_20000.onnx、models/policy_model_20000.pt
+  config/training_env.yaml、config/training_agent.yaml（原训练 YAML 的完整副本）
+  policy_contract.json（运行时使用的精确配置）
+  vendor/（随包 SDK 源码，由程序直接导入，无需单独安装）
+已有运行依赖时可直接用 Python 启动；可选执行 install.py，一键安装会在
+目标机器默认创建 deploy_g1/.venv。该目录只是可选安装位置，不是运行必需
+路径，不打包上传；安装程序不会启动机器人。运行不需要原训练目录、训练
+Python 环境、MuJoCo 或 Torch；只有额外比较 TorchScript 时才需要 Torch。
+JSON 的 sources 中所有文件路径均相对于本目录；provenance 中的原始路径
+和以下源码位置只是审计记录，不是部署依赖。
+
+模型及证据
+
+原训练工作区内的训练目录（历史来源，部署无需存在）：
+unitree_rl_mjlab/logs/rsl_rl/g1_cane_terrain_v6/2026-12-03_09-04-14
+模型：export/policy_model_20000.onnx、export/policy_model_20000.pt
+记录的源码版本：e714e17d969f647aea06f4db269e82213bfb42ea
+记录的源码差异：git/unitree_rl_mjlab.diff
+
+关键动作、观测、导出和 robot XML 文件与该源码版本一致；训练 git diff 没有
+修改这些文件。PD、默认角和动作缩放使用 run params 的完整精度；ONNX 元数据
+仅保留小数点后三位，已逐项验证与 params 四舍五入后的结果一致。
+
+发现一个非控制配置差异：params 中 boundary_stop=true、外侧 padding=2m、
+地形 tile=16x16m；指定 export 元数据中对应为 false、0m、12x12m。导出器
+从导出时环境读取这些字段，不能据此认定训练时边界配置为 false。该差异
+不涉及已核对的观测、关节、默认角、PD、动作缩放和控制周期。
+
+观测：97 维一帧，12 帧，共 1164 维
+
+每次 50Hz 推理向模型提供 float32 [1,1164]，按最旧到最新的顺序拼接 12 帧。
+单帧索引采用 Python 半开区间：
+
+  [ 0: 3] pelvis IMU 三轴角速度，rad/s
+  [ 3: 6] projected_gravity = R_world_from_pelvis.T @ [0,0,-1]
+  [ 6:10] [vx, vy, pelvis_yaw_rate, waist_yaw_target]
+  [10:39] measured_q - default_q，29 个关节，rad
+  [39:68] measured_dq - default_dq，29 个关节，rad/s；default_dq 全零
+  [68:97] 上一步原始 policy action，29 维
+
+vx、vy 使用 pelvis yaw 对齐的水平坐标系，单位 m/s；yaw rate 是绕世界竖直
+方向的骨盆转速，单位 rad/s。waist_yaw_target 是腰 yaw 目标角，单位 rad。
+本次部署按用户要求固定 command[3]=0；三个腰电机 12、13、14 仍保留策略输出。
+“腰部目标命令为零”不等于将三个腰电机位置指令覆盖为零。
+
+输入端不添加训练噪声；不再乘通用 G1 示例中的 gyro=0.25、dq=0.05 等缩放；
+不在模型外重复标准化。该训练的 actor frame 的 scale=null、clip=null，
+导出的 ONNX 和 TorchScript 内已包含学习得到的 observation normalizer。
+训练曾在 gyro/gravity/q/dq 上加幅值 0.2/0.05/0.01/1.5 的均匀噪声，实机不加。
+
+历史初始化与缓存是两件事：
+  - 12 帧观测历史：首次有效 frame 复制填满全部 12 帧，之后每个策略步移位一次。
+  - last_action：新策略回合从 29 个零开始，随后使用上一步原始 actions 输出，
+    不是 default+scale 后的目标角，也不是限幅后再反算的动作。
+  - 神经网络的三份推理缓存：新策略回合清零，然后逐步保存反馈。
+
+历史初始化依据 mjlab.utils.buffers.CircularBuffer.append 的首次回填行为；
+观察顺序同时由模型 history_frame_order=oldest_to_newest 确认。训练 observation
+manager 每个 step 的 history 只推进一次。发送 1000Hz 底层命令不能重复推进历史。
+
+IMU
+
+训练 XML 的 gyro imu_ang_vel 绑定 imu_in_pelvis；该 site 未附加旋转。
+projected_gravity 使用 root/pelvis 姿态，值为单位重力方向，不能使用加速度计
+读数代替，也不能再乘 9.81。SDK quaternion 顺序为 [w,x,y,z]。
+
+Unitree 官方 G1 配置明确 imu_type: pelvis；官方 SDK 的 LowStateHandler 将
+rt/lowstate.imu_state 标注为 IMU.pelvis。rt/secondary_imu 才是 torso IMU。
+因此使用 rt/lowstate.imu_state.quaternion/gyroscope，不需要通过腰关节反算。
+官方证据（2026-12-04 核对）：
+https://github.com/unitreerobotics/unitree_rl_gym/blob/main/deploy/deploy_real/configs/g1.yaml
+https://github.com/unitreerobotics/unitree_sdk2/blob/main/example/g1/low_level/g1_ankle_swing_example.cpp
+这些外部示例只用于确认消息和 IMU 语义，PD 与观测参数仍以本次训练为准。
+
+ONNX 和 TorchScript 的状态
+
+ONNX 输入：
+  obs         [1,1164]
+  cache       [1,90,55]
+  h_in        [1,1,350]
+  height_in   [1,160]
+ONNX 输出：
+  actions     [1,29]
+  cache_out   [1,90,55]
+  h_out       [1,1,350]
+  height_out  [1,160]
+
+每个成功推理步后进行完整反馈：
+  cache <- cache_out；h_in <- h_out；height_in <- height_out。
+cache 是模型管理的 90 步 context token 缓存，不是原始观测历史。token 为
+estimated_velocity[3]+estimated_displacement[3]+estimated_yaw_change[1]+latent[48]。
+模型从旧 cache 提取 lag 90,80,70,60,50,40,30,20,10，再拼当前 token 进入 GRU。
+cache_out 已由模型更新，外部不得再移位一次。
+
+height_in 是上一步 decoder 的 160 点预测值，保留模型的 [-1,1] 裁剪和目标
+单位，不读取真实高度图，不重缩放、不空间变换。160 点对应 10x16 高度网格。
+cache、h_in、height_in 在策略运行过程中必须连续保留；退出后重新进入 policy
+视为新回合，全部清零，并同时重置观测历史与 last_action。
+
+指定 .pt 是有状态 TorchScript：forward(obs) 仅返回 action，内部 buffers
+cache、hidden_state、previous_height 自动保存上述状态；reset() 清空三者。
+不要将它当作训练 checkpoint 的 state_dict 加载，也不要每步调用 reset()。
+
+关节顺序和默认姿态
+
+模型 joint_names 与 G1 SDK 0..28 的顺序一致，不需要重排：
+  0..5   左腿：hip_pitch, hip_roll, hip_yaw, knee, ankle_pitch, ankle_roll
+  6..11  右腿：hip_pitch, hip_roll, hip_yaw, knee, ankle_pitch, ankle_roll
+  12..14 腰：yaw, roll, pitch
+  15..21 左臂：shoulder_pitch, shoulder_roll, shoulder_yaw, elbow,
+               wrist_roll, wrist_pitch, wrist_yaw
+  22..28 右臂：shoulder_pitch, shoulder_roll, shoulder_yaw, elbow,
+               wrist_roll, wrist_pitch, wrist_yaw
+
+默认角（rad）：
+  左腿 [-0.1, 0, 0, 0.3, -0.2, 0]
+  右腿 [-0.1, 0, 0, 0.3, -0.2, 0]
+  腰   [0, 0, 0]
+  左臂 [0.35, 0.18, 0, 0.87, 0, 0, 0]
+  右臂 [0, -0.18, 0.55, 0.769, 0, 0, 0]
+
+这是持杖默认姿态，不能使用 SDK 摆踝示例的全零姿态代替。训练资产是 29DOF G1，
+右腕持杖：外露长度 0.99m，圆柱杆长度 0.98m，杖尖半径 0.01m。
+
+PD 与位置动作
+
+组别                       Kp                 Kd                 action_scale
+hip_pitch/hip_yaw/waist_yaw 40.17923863450712  2.557889775413375  0.5475464629911068
+hip_roll/knee              99.09842777666111  6.308801853496639  0.35066146637882434
+ankles/waist_roll/pitch    28.50124619574858  1.814445686584846  0.43857731392336724
+shoulders/elbow/wrist_roll 14.25062309787429  0.907222843292423  0.43857731392336724
+wrist_pitch/wrist_yaw      16.77832748089279  1.06814150219      0.07450087032950714
+
+每个关节：q_target = default_joint_pos + action_scale * raw_action。
+LowCmd 发送 mode_pr=0(PR), mode=1, q=q_target, dq=0, tau=0, kp=Kp, kd=Kd。
+电机端完成 PD，不在 PC 端算力矩后再塞入 tau。训练 clip_actions=null，动作项
+clip=null；只在最终腰 yaw 位置目标执行硬限位的 92% 裁剪：[-2.40856,2.40856] rad。
+其他关节没有训练动作目标裁剪。policy_contract.json 中 joint_position_limits
+是训练 XML 的物理关节限位；action_target_limits 仅在腰 yaw 项非 null，不能
+误认为训练曾把所有 action target 都裁剪到物理限位。
+
+训练启动时每个关节的 Kp、Kd 分别随机乘 0.8..1.25；这里采用标称精确值。
+训练位置执行器还包含随机 0..3 物理步延迟（0..15ms）。实机不人工注入随机延迟。
+用户指定默认姿态阶段 Kp/Kd=上述 policy 标称值的 3 倍；该倍率是部署要求，
+不是训练参数。阻尼模式使用 kp=0、dq=0、tau=0，以正 kd 提供阻尼。
+
+周期与输入命令范围
+
+训练物理步长 0.005s，decimation=4，policy 步长 0.02s，即 50Hz。
+实机底层发送采用用户要求的 0.001s（1000Hz），独立于 50Hz 推理；两次推理间
+保持最新位置及 PD 目标。CPU ONNX Runtime 的 intra_op_num_threads=4，
+inter_op_num_threads=1、sequential execution；4 是推理并行线程总设置，
+不是创建四个并发模型/四份互相独立的缓存。
+
+params 中 twist 总范围 vx、vy 各 [-1,1]m/s，yaw rate [-1.25,1.25]rad/s；
+该 run 为 simplified_mode，其开放地形采样 vx=[-0.5,1.0]、vy=[-0.5,0.5]。
+具体地形还有前向速度最小值、速度波动及停止/转向采样规则；这些是训练命令
+分布，不是手柄每时每刻必须达到的速度。部署手柄范围应明确配置，并保持
+command[3]=0。
+
+直接证据位置（随包 config 的 YAML 行号与原件保持一致）：
+  config/training_env.yaml:1,345,848,1720,2130,2255,3155
+  config/training_agent.yaml（clip_actions=null，actor obs_normalization=true）
+
+以下为原 unitree_rl_mjlab 源码位置，仅供追溯，不是部署依赖：
+  src/tasks/cane_terrain_v4/observations.py（单帧拼接）
+  src/tasks/cane_terrain_v5/env_cfg.py（12 帧 history override）
+  src/tasks/cane_terrain_v4/actions.py（最终腰 yaw 目标裁剪）
+  src/tasks/cane_terrain_v6/export.py（ONNX feedback / TorchScript state）
+  src/assets/robots/unitree_g1/xmls/g1_cane_v4.xml（关节硬限位、pelvis IMU）
+  mjlab.managers.action_manager.ActionManager（last_action 保留 raw action）
+  mjlab.utils.buffers.circular_buffer.CircularBuffer（首帧回填与历史顺序）

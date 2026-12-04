@@ -1,0 +1,12 @@
+# Environments are rebuilt after cloning; models and bundled SDK belong in Git.
+.venv/
+.venv-*/
+.venv.backup-*/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+*.egg-info/
+build/
+dist/
+cache/
+*.npz

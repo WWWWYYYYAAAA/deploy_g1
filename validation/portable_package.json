@@ -1,0 +1,24 @@
+{
+  "deployment_directory": "deploy_g1",
+  "runtime_entry": "g1_cane_controller.py",
+  "optional_installer": "install.py",
+  "bundled_models": [
+    "models/policy_model_20000.onnx",
+    "models/policy_model_20000.pt"
+  ],
+  "bundled_training_configs": [
+    "config/training_env.yaml",
+    "config/training_agent.yaml"
+  ],
+  "sdk_loading": "direct import from vendor/unitree_sdk2_python, without SDK pip distribution",
+  "validation": {
+    "linux_python": "x86_64, Python 3.10.12",
+    "standalone_directory_install": "passed",
+    "install_standard_venv_pip_and_optional_uv": "passed",
+    "relocation_to_path_with_spaces": "passed",
+    "controller_start_from_unrelated_cwd": "passed",
+    "tests_passed": 42,
+    "original_training_repository_required": false,
+    "physical_robot_connected": false
+  }
+}
