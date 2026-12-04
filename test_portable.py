@@ -40,4 +40,19 @@ def test_launch_from_foreign_cwd_ignores_host_pythonpath(tmp_path):
     result = subprocess.run([sys.executable, "-E", str(HERE / "g1_cane_controller.py"), "--help"],
                             cwd=tmp_path, env=env, capture_output=True, text=True, timeout=15)
     assert result.returncode == 0, result.stderr
-    assert "--interface" in result.stdout and "--dry-run" in result.stdout
+    assert "interface" in result.stdout and "--dry-run" in result.stdout
+    assert "--interface" not in result.stdout
+
+
+@pytest.mark.parametrize("arguments, message", (
+    ([], "Provide the network interface"),
+    (["enp3s0", "--dry-run"], "cannot be combined"),
+    ([""], "must not be empty"),
+    (["enp3s0", "--model", "missing-model.onnx"], "Model not found"),
+))
+def test_cli_requires_one_explicit_mode_before_any_robot_connection(tmp_path, arguments, message):
+    # The missing model stops the valid positional-interface case before DDS.
+    result = subprocess.run([sys.executable, "-E", str(HERE / "g1_cane_controller.py"), *arguments],
+                            cwd=tmp_path, capture_output=True, text=True, timeout=15)
+    assert result.returncode == 2
+    assert message in result.stderr

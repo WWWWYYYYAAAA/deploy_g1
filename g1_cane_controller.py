@@ -351,9 +351,8 @@ class RobotDDS:
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    mode = parser.add_mutually_exclusive_group(required=True)
-    mode.add_argument("--interface", help="G1 network interface; enables real DDS control")
-    mode.add_argument("--dry-run", action="store_true", help="No DDS; synthetic state with the real ONNX worker")
+    parser.add_argument("interface", nargs="?", help="G1 network interface, e.g. enp3s0; enables real DDS control")
+    parser.add_argument("--dry-run", action="store_true", help="No DDS; synthetic state with the real ONNX worker")
     parser.add_argument("--model", type=Path, default=MODEL)
     parser.add_argument("--contract", type=Path, default=HERE / "policy_contract.json")
     parser.add_argument("--duration", type=float, default=7., help="Dry-run duration in seconds")
@@ -364,6 +363,12 @@ def main():
     parser.add_argument("--max-vy", type=float, default=1.)
     parser.add_argument("--max-wz", type=float, default=1.25)
     args = parser.parse_args()
+    if args.interface is None and not args.dry_run:
+        parser.error("Provide the network interface after the script name (e.g. enp3s0), or use --dry-run")
+    if args.interface is not None and args.dry_run:
+        parser.error("A network interface cannot be combined with --dry-run")
+    if args.interface is not None and not args.interface.strip():
+        parser.error("The network interface name must not be empty")
     for value in (args.duration, args.init_seconds, args.damping_kd):
         if not np.isfinite(value) or value <= 0:
             parser.error("Duration, initialization time and damping gain must be positive finite values")

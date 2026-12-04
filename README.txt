@@ -36,15 +36,15 @@ ONNX Runtime、CycloneDDS 等已安装运行库，版本清单见 requirements.t
 
   python3 install.py
   .venv/bin/python g1_cane_controller.py --dry-run --duration 8
-  .venv/bin/python g1_cane_controller.py --interface enp3s0
+  .venv/bin/python g1_cane_controller.py enp3s0
 
 已有依赖时跳过 install.py，直接使用现有 Python：
 
   # 离线演练：真实 ONNX，模拟状态，不创建 DDS，不给机器人发命令
   python3 g1_cane_controller.py --dry-run --duration 8
 
-  # 实机：将 enp3s0 替换成连接 G1 的实际网卡名（ip -br addr 查看）
-  python3 g1_cane_controller.py --interface enp3s0
+  # 实机：网卡名直接放在脚本后，将 enp3s0 替换成实际网卡名（ip -br addr 查看）
+  python3 g1_cane_controller.py enp3s0
 
 程序按自身所在目录定位模型、配置和 vendor SDK，也可从任意工作目录调用：
   python3 /path/to/deploy_g1/g1_cane_controller.py --dry-run
@@ -85,7 +85,7 @@ LowState 或 policy 结果超过 100ms、worker 故障、NaN/Inf 均切回阻尼
 
 输入命令默认范围 vx/vy 为 ±1m/s，yaw rate 为 ±1.25rad/s；摇杆死区 0.08。
 可在首次实机调试时使用较低幅值，例如：
-  python3 g1_cane_controller.py --interface enp3s0 --max-vx 0.3 --max-vy 0.2 --max-wz 0.3
+  python3 g1_cane_controller.py enp3s0 --max-vx 0.3 --max-vy 0.2 --max-wz 0.3
 训练 simplified_mode 实际开放地形采样 vx=[-0.5,1.0]、vy=[-0.5,0.5]；
 默认手柄幅值取配置的总范围，具体分布差异见训练报告。
 
@@ -97,7 +97,7 @@ height_in 是上次预测的地形图，无需外接高度图输入。last_actio
 原始动作，不是最终位置目标。1000Hz 发送不推进 50Hz 的历史或网络状态。
 
 启用诊断提取（退出 policy 时保存，文件写入在推理进程中）：
-  python3 g1_cane_controller.py --interface enp3s0 --cache-dir ./cache
+  python3 g1_cane_controller.py enp3s0 --cache-dir ./cache
 
 npz 包含 cache[1,90,55]、h_in[1,1,350]、height_in[1,160]、
 observation_history[12,97]、previous_action[29]、epoch、policy_steps 和模型 SHA256。
