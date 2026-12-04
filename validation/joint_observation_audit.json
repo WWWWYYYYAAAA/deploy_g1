@@ -1,0 +1,395 @@
+{
+  "audit_date": "2026-12-04",
+  "audited_code_commit": "b47fe4412a879f37faf58b9864ddc8e829b74041",
+  "model_sha256": "6b4c83afdf290674c9bca6a6057923c86523aa525d3d805d3883e6776eecfa75",
+  "result": "PASS",
+  "checks": [
+    "SDK example joint indices match ONNX and deployment joint_names exactly",
+    "Bundled models and training YAML SHA256 match contract",
+    "Default angles, Kp, Kd, action scales match regex expansion of training YAML at full precision",
+    "ONNX pose/PD/scale metadata matches rounded training values",
+    "Numbered-joint SDK LowState -> observation -> policy target -> LowCmd trace passed offline",
+    "12 complete 97D frames, oldest to newest; first frame repeated twelve times",
+    "46 deployment regression tests passed"
+  ],
+  "joint_mapping": [
+    {
+      "index": 0,
+      "joint": "left_hip_pitch_joint",
+      "q_relative_frame_index": 10,
+      "dq_frame_index": 39,
+      "previous_action_frame_index": 68,
+      "default_q": -0.1,
+      "kp": 40.17923863450712,
+      "kd": 2.557889775413375,
+      "action_scale": 0.5475464629911068
+    },
+    {
+      "index": 1,
+      "joint": "left_hip_roll_joint",
+      "q_relative_frame_index": 11,
+      "dq_frame_index": 40,
+      "previous_action_frame_index": 69,
+      "default_q": 0.0,
+      "kp": 99.09842777666111,
+      "kd": 6.308801853496639,
+      "action_scale": 0.35066146637882434
+    },
+    {
+      "index": 2,
+      "joint": "left_hip_yaw_joint",
+      "q_relative_frame_index": 12,
+      "dq_frame_index": 41,
+      "previous_action_frame_index": 70,
+      "default_q": 0.0,
+      "kp": 40.17923863450712,
+      "kd": 2.557889775413375,
+      "action_scale": 0.5475464629911068
+    },
+    {
+      "index": 3,
+      "joint": "left_knee_joint",
+      "q_relative_frame_index": 13,
+      "dq_frame_index": 42,
+      "previous_action_frame_index": 71,
+      "default_q": 0.3,
+      "kp": 99.09842777666111,
+      "kd": 6.308801853496639,
+      "action_scale": 0.35066146637882434
+    },
+    {
+      "index": 4,
+      "joint": "left_ankle_pitch_joint",
+      "q_relative_frame_index": 14,
+      "dq_frame_index": 43,
+      "previous_action_frame_index": 72,
+      "default_q": -0.2,
+      "kp": 28.50124619574858,
+      "kd": 1.814445686584846,
+      "action_scale": 0.43857731392336724
+    },
+    {
+      "index": 5,
+      "joint": "left_ankle_roll_joint",
+      "q_relative_frame_index": 15,
+      "dq_frame_index": 44,
+      "previous_action_frame_index": 73,
+      "default_q": 0.0,
+      "kp": 28.50124619574858,
+      "kd": 1.814445686584846,
+      "action_scale": 0.43857731392336724
+    },
+    {
+      "index": 6,
+      "joint": "right_hip_pitch_joint",
+      "q_relative_frame_index": 16,
+      "dq_frame_index": 45,
+      "previous_action_frame_index": 74,
+      "default_q": -0.1,
+      "kp": 40.17923863450712,
+      "kd": 2.557889775413375,
+      "action_scale": 0.5475464629911068
+    },
+    {
+      "index": 7,
+      "joint": "right_hip_roll_joint",
+      "q_relative_frame_index": 17,
+      "dq_frame_index": 46,
+      "previous_action_frame_index": 75,
+      "default_q": 0.0,
+      "kp": 99.09842777666111,
+      "kd": 6.308801853496639,
+      "action_scale": 0.35066146637882434
+    },
+    {
+      "index": 8,
+      "joint": "right_hip_yaw_joint",
+      "q_relative_frame_index": 18,
+      "dq_frame_index": 47,
+      "previous_action_frame_index": 76,
+      "default_q": 0.0,
+      "kp": 40.17923863450712,
+      "kd": 2.557889775413375,
+      "action_scale": 0.5475464629911068
+    },
+    {
+      "index": 9,
+      "joint": "right_knee_joint",
+      "q_relative_frame_index": 19,
+      "dq_frame_index": 48,
+      "previous_action_frame_index": 77,
+      "default_q": 0.3,
+      "kp": 99.09842777666111,
+      "kd": 6.308801853496639,
+      "action_scale": 0.35066146637882434
+    },
+    {
+      "index": 10,
+      "joint": "right_ankle_pitch_joint",
+      "q_relative_frame_index": 20,
+      "dq_frame_index": 49,
+      "previous_action_frame_index": 78,
+      "default_q": -0.2,
+      "kp": 28.50124619574858,
+      "kd": 1.814445686584846,
+      "action_scale": 0.43857731392336724
+    },
+    {
+      "index": 11,
+      "joint": "right_ankle_roll_joint",
+      "q_relative_frame_index": 21,
+      "dq_frame_index": 50,
+      "previous_action_frame_index": 79,
+      "default_q": 0.0,
+      "kp": 28.50124619574858,
+      "kd": 1.814445686584846,
+      "action_scale": 0.43857731392336724
+    },
+    {
+      "index": 12,
+      "joint": "waist_yaw_joint",
+      "q_relative_frame_index": 22,
+      "dq_frame_index": 51,
+      "previous_action_frame_index": 80,
+      "default_q": 0.0,
+      "kp": 40.17923863450712,
+      "kd": 2.557889775413375,
+      "action_scale": 0.5475464629911068
+    },
+    {
+      "index": 13,
+      "joint": "waist_roll_joint",
+      "q_relative_frame_index": 23,
+      "dq_frame_index": 52,
+      "previous_action_frame_index": 81,
+      "default_q": 0.0,
+      "kp": 28.50124619574858,
+      "kd": 1.814445686584846,
+      "action_scale": 0.43857731392336724
+    },
+    {
+      "index": 14,
+      "joint": "waist_pitch_joint",
+      "q_relative_frame_index": 24,
+      "dq_frame_index": 53,
+      "previous_action_frame_index": 82,
+      "default_q": 0.0,
+      "kp": 28.50124619574858,
+      "kd": 1.814445686584846,
+      "action_scale": 0.43857731392336724
+    },
+    {
+      "index": 15,
+      "joint": "left_shoulder_pitch_joint",
+      "q_relative_frame_index": 25,
+      "dq_frame_index": 54,
+      "previous_action_frame_index": 83,
+      "default_q": 0.35,
+      "kp": 14.25062309787429,
+      "kd": 0.907222843292423,
+      "action_scale": 0.43857731392336724
+    },
+    {
+      "index": 16,
+      "joint": "left_shoulder_roll_joint",
+      "q_relative_frame_index": 26,
+      "dq_frame_index": 55,
+      "previous_action_frame_index": 84,
+      "default_q": 0.18,
+      "kp": 14.25062309787429,
+      "kd": 0.907222843292423,
+      "action_scale": 0.43857731392336724
+    },
+    {
+      "index": 17,
+      "joint": "left_shoulder_yaw_joint",
+      "q_relative_frame_index": 27,
+      "dq_frame_index": 56,
+      "previous_action_frame_index": 85,
+      "default_q": 0.0,
+      "kp": 14.25062309787429,
+      "kd": 0.907222843292423,
+      "action_scale": 0.43857731392336724
+    },
+    {
+      "index": 18,
+      "joint": "left_elbow_joint",
+      "q_relative_frame_index": 28,
+      "dq_frame_index": 57,
+      "previous_action_frame_index": 86,
+      "default_q": 0.87,
+      "kp": 14.25062309787429,
+      "kd": 0.907222843292423,
+      "action_scale": 0.43857731392336724
+    },
+    {
+      "index": 19,
+      "joint": "left_wrist_roll_joint",
+      "q_relative_frame_index": 29,
+      "dq_frame_index": 58,
+      "previous_action_frame_index": 87,
+      "default_q": 0.0,
+      "kp": 14.25062309787429,
+      "kd": 0.907222843292423,
+      "action_scale": 0.43857731392336724
+    },
+    {
+      "index": 20,
+      "joint": "left_wrist_pitch_joint",
+      "q_relative_frame_index": 30,
+      "dq_frame_index": 59,
+      "previous_action_frame_index": 88,
+      "default_q": 0.0,
+      "kp": 16.77832748089279,
+      "kd": 1.06814150219,
+      "action_scale": 0.07450087032950714
+    },
+    {
+      "index": 21,
+      "joint": "left_wrist_yaw_joint",
+      "q_relative_frame_index": 31,
+      "dq_frame_index": 60,
+      "previous_action_frame_index": 89,
+      "default_q": 0.0,
+      "kp": 16.77832748089279,
+      "kd": 1.06814150219,
+      "action_scale": 0.07450087032950714
+    },
+    {
+      "index": 22,
+      "joint": "right_shoulder_pitch_joint",
+      "q_relative_frame_index": 32,
+      "dq_frame_index": 61,
+      "previous_action_frame_index": 90,
+      "default_q": 0.0,
+      "kp": 14.25062309787429,
+      "kd": 0.907222843292423,
+      "action_scale": 0.43857731392336724
+    },
+    {
+      "index": 23,
+      "joint": "right_shoulder_roll_joint",
+      "q_relative_frame_index": 33,
+      "dq_frame_index": 62,
+      "previous_action_frame_index": 91,
+      "default_q": -0.18,
+      "kp": 14.25062309787429,
+      "kd": 0.907222843292423,
+      "action_scale": 0.43857731392336724
+    },
+    {
+      "index": 24,
+      "joint": "right_shoulder_yaw_joint",
+      "q_relative_frame_index": 34,
+      "dq_frame_index": 63,
+      "previous_action_frame_index": 92,
+      "default_q": 0.55,
+      "kp": 14.25062309787429,
+      "kd": 0.907222843292423,
+      "action_scale": 0.43857731392336724
+    },
+    {
+      "index": 25,
+      "joint": "right_elbow_joint",
+      "q_relative_frame_index": 35,
+      "dq_frame_index": 64,
+      "previous_action_frame_index": 93,
+      "default_q": 0.769,
+      "kp": 14.25062309787429,
+      "kd": 0.907222843292423,
+      "action_scale": 0.43857731392336724
+    },
+    {
+      "index": 26,
+      "joint": "right_wrist_roll_joint",
+      "q_relative_frame_index": 36,
+      "dq_frame_index": 65,
+      "previous_action_frame_index": 94,
+      "default_q": 0.0,
+      "kp": 14.25062309787429,
+      "kd": 0.907222843292423,
+      "action_scale": 0.43857731392336724
+    },
+    {
+      "index": 27,
+      "joint": "right_wrist_pitch_joint",
+      "q_relative_frame_index": 37,
+      "dq_frame_index": 66,
+      "previous_action_frame_index": 95,
+      "default_q": 0.0,
+      "kp": 16.77832748089279,
+      "kd": 1.06814150219,
+      "action_scale": 0.07450087032950714
+    },
+    {
+      "index": 28,
+      "joint": "right_wrist_yaw_joint",
+      "q_relative_frame_index": 38,
+      "dq_frame_index": 67,
+      "previous_action_frame_index": 96,
+      "default_q": 0.0,
+      "kp": 16.77832748089279,
+      "kd": 1.06814150219,
+      "action_scale": 0.07450087032950714
+    }
+  ],
+  "observation_frame_slices": {
+    "gyro": [
+      0,
+      3
+    ],
+    "projected_gravity": [
+      3,
+      6
+    ],
+    "command": [
+      6,
+      10
+    ],
+    "q_relative": [
+      10,
+      39
+    ],
+    "dq": [
+      39,
+      68
+    ],
+    "previous_raw_action": [
+      68,
+      97
+    ]
+  },
+  "slice_convention": "Python start-inclusive, end-exclusive",
+  "observation_shape": [
+    1,
+    1164
+  ],
+  "history_frames": 12,
+  "history_order": "oldest_to_newest",
+  "command_order": [
+    "vx",
+    "vy",
+    "pelvis_yaw_rate",
+    "waist_yaw_target"
+  ],
+  "waist_yaw_command": 0,
+  "waist_motors": "policy outputs at indices 12,13,14 retained",
+  "normalization": "included in exported model; no external observation scaling",
+  "state_shapes": {
+    "cache": [
+      1,
+      90,
+      55
+    ],
+    "h_in": [
+      1,
+      1,
+      350
+    ],
+    "height_in": [
+      1,
+      160
+    ]
+  },
+  "robot_connection": "none; offline checks only"
+}

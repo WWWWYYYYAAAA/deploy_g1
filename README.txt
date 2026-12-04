@@ -122,6 +122,8 @@ benchmark_dds.py 使用 lo、domain 192、随机测试 topic，同时运行4线�
 该测量不包含实机LowState解析和物理网络，应在实际部署电脑重复测量。
 validation/onnx_pt_parity.json 记录 ONNX/PT连续120步比较结果，最大动作绝对
 误差约1.91e-6，覆盖全部三份状态及 reset。
+validation/joint_observation_audit.json 记录再次核对的29关节逐项映射、精确PD、
+观测索引及12帧顺序；SDK状态到位置命令的编号贯通检查与46项回归测试均通过。
 
 verify_policy.py 用真实模型验证120步 cache 和 reset：
   python3 -E verify_policy.py models/policy_model_20000.onnx
