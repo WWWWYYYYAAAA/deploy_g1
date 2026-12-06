@@ -122,6 +122,39 @@ def test_emergency_down_has_priority_over_up_in_every_mode(core, starting_mode):
     assert_damping(core, core.tick(2.02, state(core, 2.02, L2 | UP)))
 
 
+def test_policy_up_requires_release_then_new_press_to_damp_and_reinitialize(core):
+    to_policy(core)
+    policy_epoch = core.epoch
+    # The button that entered POLICY may remain held across several model steps.
+    for now in (1.04, 1.06, 1.08):
+        core.tick(now, state(core, now, L2 | UP), result(core, now))
+        assert core.mode == Mode.POLICY and core.epoch == policy_epoch
+    core.tick(1.09, state(core, 1.09), result(core, 1.09))
+    late = result(core, 1.10, np.ones(29))
+    assert_damping(core, core.tick(1.10, state(core, 1.10, L2 | UP), late))
+    assert core.reason == "L2+Up" and core.epoch > policy_epoch
+    assert_damping(core, core.tick(1.11, state(core, 1.11, L2 | UP), late))
+    assert_damping(core, core.tick(1.12, state(core, 1.12), late))
+    _, kp, _ = core.tick(1.13, state(core, 1.13, L2 | UP), late)
+    assert core.mode == Mode.DEFAULT
+    np.testing.assert_array_equal(kp, core.kp * 3.)
+
+
+def test_sender_emergency_cannot_use_pre_stop_state_as_button_release(core):
+    to_policy(core)
+    before_stop = state(core, 1.04)
+    core.tick(1.04, before_stop, result(core, 1.04))
+    assert_damping(core, core.tick(1.05, before_stop, force_damping=True))
+    # In-flight inference/receiver contention can leave this old unpressed
+    # packet visible after the sender already saw the emergency Up press.
+    assert_damping(core, core.tick(1.06, before_stop))
+    assert_damping(core, core.tick(1.07, state(core, 1.07, L2 | UP)))
+    assert_damping(core, core.tick(1.08, state(core, 1.08, L2 | UP)))
+    assert_damping(core, core.tick(1.09, state(core, 1.09)))
+    core.tick(1.10, state(core, 1.10, L2 | UP))
+    assert core.mode == Mode.DEFAULT
+
+
 def test_default_interpolates_from_entry_pose_with_three_times_pd(core):
     initial = core.default + np.linspace(-.2, .2, 29, dtype=np.float32)
     core.tick(0., state(core, 0., q=initial))
@@ -242,9 +275,7 @@ def sdk_state_receiver():
     """Use the real IDL and CRC, bypassing RobotDDS's network constructor."""
     defaults = pytest.importorskip("unitree_sdk2py.idl.default")
     from unitree_sdk2py.utils.crc import CRC
-    receiver = controller.StateDecoder.__new__(controller.StateDecoder)
-    receiver.latest, receiver.last_tick, receiver.bad_states = None, None, 0
-    receiver.crc = CRC()
+    receiver = controller.StateDecoder()
     message = defaults.unitree_hg_msg_dds__LowState_()
     message.mode_machine, message.mode_pr, message.tick = 5, 0, 42
     message.imu_state.quaternion = [.9238795325, 0., .3826834324, 0.]

@@ -193,11 +193,12 @@ def test_sender_watchdogs_force_damping_without_inference(commands, fault):
     assert commands.emergency_generation.value == generation
 
 
-def test_released_down_cannot_reenable_late_old_generation_policy(commands):
+@pytest.mark.parametrize("stop_key", (DOWN, UP))
+def test_released_stop_chord_cannot_reenable_late_old_generation_policy(commands, stop_key):
     guard = CommandGuard(commands, damping_kd=3.)
     old = publish(commands)
     assert guard.select(10., status(), old, worker_ok=True) is old
-    assert_damping(guard.select(10.002, status(10.002, L2 | DOWN), old, worker_ok=True))
+    assert_damping(guard.select(10.002, status(10.002, L2 | stop_key), old, worker_ok=True))
     generation = commands.emergency_generation.value
     assert generation == old.generation + 1
     late = publish(commands, now=10.004, value=.8, generation=old.generation)
@@ -214,8 +215,37 @@ def test_released_down_cannot_reenable_late_old_generation_policy(commands):
     assert guard.select(10.01, status(10.01), newer, worker_ok=True) is newer
 
 
+def test_sender_held_entry_up_does_not_exit_but_next_up_damps_without_worker_progress(commands):
+    guard = CommandGuard(commands, damping_kd=3.)
+    initial = publish(commands, mode=Mode.DEFAULT)
+    # Observe the entry press while the previous 50 Hz DEFAULT frame is still
+    # being sent; the resulting POLICY frame must not turn it into another edge.
+    assert guard.select(10., status(), initial) is initial
+    assert guard.select(10.002, status(10.002, L2 | UP), initial) is initial
+    policy = publish(commands, now=10.004)
+    for tick in range(10):
+        now = 10.004 + .002 * tick
+        assert guard.select(now, status(now, L2 | UP), policy) is policy
+    assert commands.emergency_generation.value == 0
+    assert guard.select(10.026, status(10.026), policy) is policy
+    assert_damping(guard.select(10.028, status(10.028, L2 | UP), policy))
+    assert guard.reason == "L2+Up"
+    assert commands.emergency_generation.value == 1
+    # It is already damped before any new 50 Hz model result or acknowledgement.
+    assert_damping(guard.select(10.030, status(10.030, L2 | UP), policy))
+    assert commands.emergency_generation.value == 1
+
+
+def test_sender_down_has_priority_when_new_up_and_down_arrive_together(commands):
+    guard = CommandGuard(commands, damping_kd=3.)
+    policy = publish(commands)
+    assert guard.select(10., status(), policy) is policy
+    assert_damping(guard.select(10.002, status(10.002, L2 | UP | DOWN), policy))
+    assert guard.reason == "L2+Down" and commands.emergency_generation.value == 1
+
+
 def run_worker(monkeypatch, commands, contract, frames, *, init_seconds=.04,
-               before_frame=None, during_infer=None, cache_dir=None):
+               before_frame=None, during_infer=None, cache_dir=None, log_client=None):
     """Exercise the actual worker loop with a spy model and deterministic clock."""
     states = controller.SharedRobotState(mp.get_context("spawn"))
     clock = SimpleNamespace(now=10., index=0)
@@ -231,11 +261,18 @@ def run_worker(monkeypatch, commands, contract, frames, *, init_seconds=.04,
         def reset(self):
             self.memory = 0
             self.reset_count += 1
+            self.cache = np.zeros((1, 90, 55), np.float32)
+            self.h_in = np.zeros((1, 1, 350), np.float32)
+            self.height_in = np.zeros((1, 160), np.float32)
+            self.steps = 0
 
         def infer(self, observation):
             self.observations.append(observation.copy())
             self.memory_before.append(self.memory)
             self.memory += 1
+            self.steps += 1
+            for array in (self.cache, self.h_in, self.height_in):
+                array.fill(self.memory)
             action = np.arange(29, dtype=np.float32) + len(self.observations)
             self.actions.append(action.copy())
             if during_infer is not None:
@@ -277,7 +314,7 @@ def run_worker(monkeypatch, commands, contract, frames, *, init_seconds=.04,
     monkeypatch.setattr(runtime.time, "monotonic", lambda: clock.now)
     try:
         runtime.control_worker(commands, states, contract, init_seconds, 3.,
-                               (1., 1., 1.25), "unused.onnx", cache_dir)
+                               (1., 1., 1.25), "unused.onnx", cache_dir, log_client)
         assert commands.ready.is_set()
         assert commands.failed.value == 0
         assert commands.loops.value == len(frames)
@@ -308,11 +345,12 @@ def test_worker_initialization_updates_once_per_control_step_and_sender_only_hol
             assert guard.select(now, status(now), item, worker_ok=True) is item
 
 
+@pytest.mark.parametrize("stop_key", (DOWN, UP))
 def test_worker_keeps_raw_previous_actions_and_resets_cache_history_at_new_episode(
-    commands, contract, monkeypatch, tmp_path,
+    commands, contract, monkeypatch, tmp_path, stop_key,
 ):
     q = np.array(contract["default_joint_pos"], np.float32)
-    keys = (0, L2 | UP, 0, 0, L2 | UP, 0, L2 | DOWN, 0, L2 | UP, 0, 0, L2 | UP)
+    keys = (0, L2 | UP, 0, 0, L2 | UP, 0, L2 | stop_key, 0, L2 | UP, 0, 0, L2 | UP)
     snapshots, spy = run_worker(monkeypatch, commands, contract,
                                 [(key, q) for key in keys], cache_dir=tmp_path)
     assert len(spy.observations) == 4  # Warmup, two policy steps, restarted first step.
@@ -377,3 +415,45 @@ def test_emergency_during_inference_discards_active_target_and_resets_recurrent_
     assert spy.memory_before == [0, 0, 0]
     restarted = spy.observations[-1].reshape(12, 97)
     np.testing.assert_array_equal(restarted[:, 68:97], np.zeros((12, 29)))
+
+
+def test_sender_up_during_inference_stops_now_discards_result_and_preserves_restart_interlock(
+    commands, contract, monkeypatch,
+):
+    q = np.array(contract["default_joint_pos"], np.float32)
+    keys = (0, L2 | UP, 0, 0, L2 | UP, 0, L2 | UP, L2 | UP, 0,
+            L2 | UP, 0, 0, L2 | UP)
+    guard = CommandGuard(commands, damping_kd=3.)
+    stopped, prior = [], []
+
+    def before_frame(index, clock):
+        if index == 5:
+            command = commands.read(None)
+            assert command.mode == Mode.POLICY
+            assert guard.select(clock.now, status(clock.now), command) is command
+            prior.append(command)
+
+    def during_infer(spy, clock):
+        if len(spy.observations) == 3:  # Warmup + previous result + in-flight result.
+            clock.now += .001
+            stopped.append(guard.select(clock.now, status(clock.now, L2 | UP), prior[0]))
+            assert_damping(stopped[-1])
+            assert guard.reason == "L2+Up" and commands.emergency_generation.value == 1
+
+    snapshots, spy = run_worker(monkeypatch, commands, contract,
+                                [(key, q) for key in keys], before_frame=before_frame,
+                                during_infer=during_infer)
+    assert len(stopped) == 1
+    assert_damping(snapshots[5])  # Inference result never became an active target.
+    assert snapshots[5].generation == 1 and snapshots[5].model_count == 2
+    assert_damping(snapshots[6])  # The stop Up remains held: no implicit DEFAULT.
+    assert_damping(snapshots[7])
+    assert_damping(snapshots[8])
+    assert snapshots[9].mode == Mode.DEFAULT
+    assert snapshots[10].mode == snapshots[11].mode == Mode.DEFAULT
+    assert snapshots[12].mode == Mode.POLICY
+    assert snapshots[12].epoch > snapshots[4].epoch
+    assert spy.memory_before == [0, 0, 1, 0]
+    restarted = spy.observations[-1].reshape(12, 97)
+    np.testing.assert_array_equal(restarted[:, 68:97], np.zeros((12, 29)))
+    np.testing.assert_array_equal(restarted, np.tile(restarted[-1], (12, 1)))

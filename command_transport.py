@@ -22,7 +22,15 @@ class FastCRC(CRC):
         # when CRC() was constructed before this subclass.
         return object.__new__(cls)
 
+    def __init__(self):
+        super().__init__()
+        self.last_packed = None
+
     def _CRC__Trans(self, packed):
+        # Retain the exact SDK CRC-layout bytes without a second pack or copy.
+        # For incoming states the final word is the received CRC; for outgoing
+        # commands it is the old CRC until CommandWriter replaces that word.
+        self.last_packed = packed
         # SDK excludes the final CRC word and interprets all preceding words
         # explicitly as little endian, on both supported CPU architectures.
         count = len(packed) // 4 - 1
@@ -57,6 +65,11 @@ class CommandWriter:
         self._version_key = None
         self.last_prepare_seconds = 0.
         self.last_write_seconds = 0.
+        # Last fully prepared SDK CRC-layout packet, not DDS CDR serialization.
+        # A custom CRC implementation without last_packed leaves this as None.
+        self.last_packet = None
+        self.last_write_attempted = False
+        self.last_attempt_packet = None
         # Keep the original SDK IDL object/type. CycloneDDS DataWriter calls
         # this method through its normal write path, including DDS timestamps.
         command.serialize = self._serialize
@@ -79,6 +92,8 @@ class CommandWriter:
 
     def write(self, state, target, kp, kd):
         started = time.perf_counter()
+        self.last_write_attempted, self.last_attempt_packet = False, None
+        self.last_prepare_seconds = self.last_write_seconds = 0.
         # Even an unsuccessful ordinary write must revoke the version shortcut.
         self._version_key = None
         values = tuple(np.asarray(value) for value in (target, kp, kd))
@@ -97,6 +112,14 @@ class CommandWriter:
                 motor.dq, motor.tau = 0., 0.
                 motor.kp, motor.kd = float(values[1][index]), float(values[2][index])
             self.command.crc = self.crc.Crc(self.command)
+            packed = getattr(self.crc, "last_packed", None)
+            if packed is not None and len(packed) != 1004:
+                raise RuntimeError("Expected a 1004-byte SDK LowCmd CRC packet")
+            packet = (packed[:-4] + struct.pack("<I", self.command.crc)
+                      if packed is not None else None)
+            # Commit the diagnostic snapshot only after complete preparation.
+            # Unchanged writes reuse this same immutable bytes object.
+            self.last_packet = packet
             self._signature = signature
         self.last_prepare_seconds = time.perf_counter() - started
         self._publish()
@@ -109,6 +132,8 @@ class CommandWriter:
         Calls to ordinary write() or invalidate() revoke this shortcut.
         """
         started = time.perf_counter()
+        self.last_write_attempted, self.last_attempt_packet = False, None
+        self.last_prepare_seconds = self.last_write_seconds = 0.
         key = (version, int(state.mode_machine))
         if key != self._version_key:
             self.write(state, target, kp, kd)
@@ -119,6 +144,8 @@ class CommandWriter:
 
     def _publish(self):
         started = time.perf_counter()
+        self.last_write_attempted = True
+        self.last_attempt_packet = self.last_packet
         try:
             if not self.publisher.Write(self.command):
                 raise RuntimeError("LowCmd DDS write failed")

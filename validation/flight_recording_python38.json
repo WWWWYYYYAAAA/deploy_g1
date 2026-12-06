@@ -1,0 +1,104 @@
+{
+  "python": "3.8.20",
+  "architecture": "x86_64",
+  "dry_run_seconds": 8,
+  "dry_run_simulated_send_records": 4000,
+  "actual_sdk_write_records": 0,
+  "control_outputs": {
+    "count": 400,
+    "first_monotonic_s": 619.799561987,
+    "last_monotonic_s": 627.779354188,
+    "span_seconds": 7.979792201000009,
+    "hz": 50.00130203265171,
+    "interval_seconds": {
+      "count": 399,
+      "nonfinite": 0,
+      "min": 0.019471534999979667,
+      "max": 0.02087144899996929,
+      "mean": 0.019999479200501276
+    },
+    "nonpositive_intervals": 0
+  },
+  "completed_model_calls": {
+    "count": 200,
+    "first_monotonic_s": 623.300178277,
+    "last_monotonic_s": 627.279828043,
+    "span_seconds": 3.979649765999966,
+    "hz": 50.00440031184435,
+    "interval_seconds": {
+      "count": 199,
+      "nonfinite": 0,
+      "min": 0.019619805000047563,
+      "max": 0.020594331999973292,
+      "mean": 0.019998240030150584
+    },
+    "nonpositive_intervals": 0
+  },
+  "policy_active_hz": 49.999686760756724,
+  "missed_slots": 0,
+  "healthy": true,
+  "sources": {
+    "send": {
+      "attempted": 4015,
+      "emitted": 4015,
+      "dropped": 0,
+      "full_drops": 0,
+      "lock_drops": 0,
+      "invalid_drops": 0,
+      "closed_drops": 0,
+      "failed_drops": 0,
+      "error_count": 0,
+      "written": 4015,
+      "last_error": null,
+      "queued": 0,
+      "unwritten": 0,
+      "sequence_gaps": 0
+    },
+    "state": {
+      "attempted": 0,
+      "emitted": 0,
+      "dropped": 0,
+      "full_drops": 0,
+      "lock_drops": 0,
+      "invalid_drops": 0,
+      "closed_drops": 0,
+      "failed_drops": 0,
+      "error_count": 0,
+      "written": 0,
+      "last_error": null,
+      "queued": 0,
+      "unwritten": 0,
+      "sequence_gaps": 0
+    },
+    "policy": {
+      "attempted": 406,
+      "emitted": 406,
+      "dropped": 0,
+      "full_drops": 0,
+      "lock_drops": 0,
+      "invalid_drops": 0,
+      "closed_drops": 0,
+      "failed_drops": 0,
+      "error_count": 0,
+      "written": 406,
+      "last_error": null,
+      "queued": 0,
+      "unwritten": 0,
+      "sequence_gaps": 0
+    }
+  },
+  "volumes": [
+    {
+      "name": "volume_000001.g1log.gz",
+      "closed": true,
+      "records": 4421,
+      "uncompressed_bytes": 11216493,
+      "compressed_bytes": 2080583
+    }
+  ],
+  "log_directory": "/tmp/g1-flight-py38/20261206_183438_72592300_2",
+  "scope": "Actual Python3.8 with ONNX inference, synthetic state only. No DDS participant or robot connection.",
+  "initial_tests_passed": 178,
+  "final_tests_passed": 180,
+  "final_test_command": "/tmp/g1-deploy38-20261206/bin/python -E -m pytest -q"
+}

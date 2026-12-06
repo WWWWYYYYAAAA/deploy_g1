@@ -84,6 +84,9 @@ Ubuntu 上对应软件包为 build-essential、cmake、python3.8-dev（按实际
          默认阶段 Kp、Kd 均为 policy 标称值的 3 倍。
   松开再按 L2+上：插值完成且最大关节误差 <=0.25rad 后进入 policy。
          提前按不会排队，需完成后重新按。长按只触发一次。
+  policy 中松开再按 L2+上：立即进入阻尼，由 500Hz 发送侧直接处理。
+         进入 policy 时一直按住上键不会触发退出；退出后须重新松开按键，
+         下一次上键从默认姿态流程开始，不能直接恢复旧策略目标或 cache。
   L2+下：任何阶段立即切换阻尼，优先于上键；由 500Hz 发送侧直接处理。
   左摇杆前后：vx；左右：vy；右摇杆左右：骨盆 yaw rate。
   waist_yaw_target 始终为 0；三个腰电机继续执行模型输出。
@@ -145,6 +148,89 @@ LowState 或 policy 结果超过 100ms、worker 故障、NaN/Inf 均切回阻尼
 训练 simplified_mode 实际开放地形采样 vx=[-0.5,1.0]、vy=[-0.5,0.5]；
 默认手柄幅值取配置的总范围，具体分布差异见训练报告。
 
+只读输入诊断
+
+先停止 g1_cane_controller.py，并确认机器人已处于不会行走的状态，再推杆采样。
+这不是复现跌倒：诊断脚本不接管或停止其他控制器，其他控制器仍可能响应手柄。
+脚本只订阅 rt/lowstate，不创建 LowCmd 发布器、不调用 MotionSwitcher、不发命令、
+不加载模型。可在只有本 deploy_g1 目录的目标机器上运行：
+
+  python3 diagnose_inputs.py enp3s0 --duration 10 --output ./cache/inputs.npz
+
+每秒显示原始 axes(lx,ly,rx)、映射 command(vx,vy,wz,waist)、重力方向、
+最大关节速度、状态接收年龄；每20ms记录一次，Ctrl+C/SIGTERM 保存已采集部分。
+产生 inputs.npz 和 inputs.json；NPZ 含 q、dq、quat(wxyz)、gyro、axes、keys、
+command、gravity、tick、时间戳、state_age（秒）及 present/fresh/new_tick 标志。
+没有状态的样本保留 NaN；同一tick不会刷新接收时间，超过100ms标为STALE。
+state_age 是本机接收后的时间，不代表硬件时间戳或完整网络延迟。
+JSON 包含接收/拒收数量、输入范围、Python/架构、git版本和配置哈希；
+加 --hash-model 可仅计算模型文件哈希，不进行推理。无git时版本记录为null。
+若部署时设置了 --max-vx/--max-vy/--max-wz，诊断时传入相同参数以比较命令。
+文件使用 np.load(path, allow_pickle=False) 读取。终端和JSON会指出没有有效状态，
+包括CRC错误、非PR或非mode_machine=5的帧；请连同这两个文件保留用于排查。
+
+完整运行日志（保存在本 deploy_g1 仓库）
+
+默认启动即启用完整日志，原启动命令不变：
+  python3 g1_cane_controller.py eth0
+
+终端会打印本次目录 deploy_g1/logs/日期时间_唯一编号/。每次运行新建目录；
+--log-dir 可指定其他父目录，--no-log 显式关闭。建议保留默认日志用于实机排查。
+文件初始化失败会在接管运动模式之前报错；运行中的写盘错误/掉记录会显示
+log_error/log_drop，并记录到摘要，不能把这种日志视为完整采集。
+
+记录内容：
+  state：每条接收到的 LowState，完整35电机字段（q/dq/ddq/tau_est/温度/电压/
+         状态码等）、完整IMU、40字节手柄、tick、CRC和保留字段，以及接收时间、
+         接受/重复/拒绝标志。保存的是SDK CRC打包布局，不是网络pcap或DDS CDR。
+  send：每次500Hz发送尝试的目标q/dq/tau/Kp/Kd、完整LowCmd、命令序号、模式、
+        epoch/generation、SDK Write是否成功、是否真正尝试Write、准备/发送耗时、
+        状态年龄、调度迟到/漏槽。SDK Write成功不等于机器人已收到或执行。
+  policy：每次50Hz控制/推理的完整1164维观测、97维帧、实测状态、手柄指令、
+          上一原始action、本次action、最终q/PD、cache/h/height推理前后全部内容，
+          模式、按钮、时戳、命令序号，以及迟到结果是否被丢弃；另记录cache reset。
+  event：模式切换、接管原控制器、故障、频率统计和退出过程。
+
+三个生产进程只向有界共享内存缓冲区复制记录；独立日志进程写盘和gzip压缩。
+缓冲区满时不等待，递增丢记录计数；不能承诺任意磁盘/CPU负载下零丢失。
+正常Ctrl+C先执行原有阻尼退出，再排空日志。断电/强杀可能留下未完成末卷；
+分析器会将缺少摘要、分卷损坏、序号缺口、掉记录或未写完标为不完整。
+
+每次目录包含 manifest.json（版本、模型哈希、配置及格式）、summary.json
+（写入/丢失/完整性统计）和 volume_*.g1log.gz 分卷。每卷未压缩数据最多16MiB，
+压缩文件小于GitHub单文件限制；模型本体不重复写入每次日志。录制原始数据
+不使用pickle，不需要安装额外库。只读分析需要Python 3.8及NumPy，不用SDK/ONNX：
+
+  python3 analyze_log.py logs/运行目录名
+  python3 analyze_log.py logs/运行目录名 --timeline
+
+将“运行目录名”替换为终端打印的本次目录。分析产生 analysis.json；--timeline
+另写50Hz的 timeline.csv，含命令、推理耗时、倾斜角、逐关节实测/目标和估算PD。
+analysis.json 包含日志完整性、实际记录频率、各关节峰值、观测/cache非有限值、
+命令变化和模式事件。发送Hz指本机SDK Write成功记录频率，不是机器人接收频率。
+估算PD用同一控制快照计算，不是电机实测力矩；统计不能单独确定共振根因。
+
+实机结束录制后，同步到当前同一个 WWWWYYYYAAAA/deploy_g1 仓库：
+  git add -- logs/运行目录名/manifest.json logs/运行目录名/summary.json logs/运行目录名/*.g1log.gz
+  git commit -m "Add G1 deployment log"
+  git push origin main
+
+如已分析，也可git add该次analysis.json后再提交。timeline.csv是可从原始分卷
+重新生成的派生文件，可留在本机；同步原始分卷即可保留全部记录。
+不要在运行尚未结束时提交正在写入的目录。logs/不会被默认忽略，不另建日志仓库。
+测试生成的模拟日志不作为实机日志上传；manifest中的simulated字段说明来源。
+
+开启完整日志后的本机验证（x86_64，未连接实机）：
+  validation/flight_recording_loopback_python310.json：30秒真实本机DDS发送/
+  接收15000包，499.999Hz，漏槽0，CRC抽检错误0；完整state/send/policy记录
+  无丢失、无未写入，5个分卷可被分析器全部读回。
+  validation/flight_recording_python38.json：Python3.8的8秒真实ONNX dry-run
+  日志完整；模拟发送正确标为simulated，不计入实际SDK Write成功次数。
+  当前180项回归在Python3.8/3.10均通过。ARM和实机闭环仍需查看实际日志。
+可在目标电脑离线测量开启日志后的频率（固定lo/domain194，不连接机器人）：
+  python3 -E benchmark_transport.py --duration 9 --log-dir /tmp/g1_log_benchmark
+每次请使用新的测试目录；日志初始化失败会在接管机器人前停止启动。
+
 缓存保留和提取
 
 连续 policy 步把 cache_out、h_out、height_out 分别回传给下一步三个状态输入。
@@ -180,7 +266,7 @@ benchmark_dds.py 使用 lo、domain 192、随机测试 topic，同时运行4线�
   平均499.999Hz，漏过2ms调度槽0个，CRC抽检错误0，控制/策略约50Hz。
   validation/resend_500hz_python38.json：Python3.8，9秒发送/接收4500包，
   平均499.995Hz，漏过调度槽0个，CRC抽检错误0。
-108项回归测试在Python3.8/3.10均通过，含按序号重发、目标阶跃、急停代号隔离、
+上述500Hz版本的108项回归测试在Python3.8/3.10均通过，含按序号重发、目标阶跃、急停代号隔离、
 初始化与policy cache/历史重置；ARM板和真实机器人网络仍需复测。
 
 以下1000Hz报告保留其当时的历史实测结果，不代表当前500Hz配置：
@@ -201,6 +287,16 @@ validation/python38_model_parity.json 记录Python3.8/ORT1.19.2与原环境120�
 
 verify_policy.py 用真实模型验证120步 cache 和 reset：
   python3 -E verify_policy.py models/policy_model_20000.onnx
+
+2026-12-06 实机失稳排查记录：
+  validation/real_robot_alignment_audit_20261206.json
+  从原始训练 checkpoint 直接加载 CaneActor 与部署模型逐步比较160步，ONNX
+  最大动作误差1.91e-6。另在真实训练MuJoCo环境对比150步，单帧/历史观测最大
+  差2.24e-8，动作转目标计算一致（物理仿真目标按训练随机encoder bias校正）。
+  这些是离线对齐证据，不证明实机闭环稳定；推杆后的共振/跌倒原因尚未确定。
+  明确差异：训练项目手柄play死区0.12、非零平移速度至少0.4m/s；当前部署死区
+  0.08、不设置最低速度。自动平地训练也包含较小速度，因此不能据此认定失稳
+  根因。本次没有修改PD或抬高最低速度；先用只读诊断确认实机输入及运行版本。
 
 可选 TorchScript 比较，需要在具备 Torch 的 Python 环境执行：
   python3 -E verify_policy.py models/policy_model_20000.onnx \

@@ -10,9 +10,11 @@ import json
 import multiprocessing as mp
 import os
 from pathlib import Path
+import platform
 from queue import Empty
 import signal
 import struct
+import subprocess
 import sys
 import time
 
@@ -22,6 +24,10 @@ for _name in ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS"):
 import numpy as np
 from dds_runtime import configure_native_dds
 from loop_diagnostics import LatestStatusPrinter, LoopTiming
+from runtime_log import (
+    encode_send_record, encode_state_record, json_payload, log_json,
+    record_log_error, RUNTIME_LOG_SCHEMA,
+)
 
 configure_native_dds()
 
@@ -117,6 +123,7 @@ class ControlCore:
         self.since = 0.
         self.start_q = self.default.copy()
         self._up = True  # Startup with a held button cannot initiate movement.
+        self._up_release_after = None
         self.reason = "startup"
         self.default_kp, self.default_kd = 3. * self.kp, 3. * self.kd
         self.damping_q = np.zeros(29, dtype=np.float32)
@@ -131,8 +138,19 @@ class ControlCore:
     def tick(self, now, state, result=None, *, worker_ok=True, force_damping=False):
         up = bool(state.keys & L2 and state.keys & UP)
         down = bool(state.keys & L2 and state.keys & DOWN)
-        rising = up and not self._up
-        self._up = up
+        if force_damping:
+            # The sender can stop us while inference still owns an older state.
+            # That pre-stop packet cannot count as releasing the stop chord.
+            self._up = True
+            self._up_release_after = now
+            rising = False
+        else:
+            rising = up and not self._up
+            if up:
+                self._up = True
+            elif self._up_release_after is None or state.received > self._up_release_after:
+                self._up = False
+                self._up_release_after = None
         fresh = 0 <= now - state.received <= self.state_timeout
         if force_damping or down or not fresh or not worker_ok:
             self.damping("L2+Down" if down else "shutdown" if force_damping else
@@ -150,6 +168,8 @@ class ControlCore:
                     self.reason = "policy"
                 else:
                     self.reason = "default pose not reached (max error > 0.25 rad); release and press again"
+            elif self.mode == Mode.POLICY:
+                self.damping("L2+Up")
         if self.mode == Mode.POLICY:
             valid = result is not None and result.epoch == self.epoch
             if valid and (result.actions.shape != (29,) or not np.isfinite(result.actions).all()):
@@ -211,21 +231,34 @@ class LoopRateMeter:
 
 class StateDecoder:
     """Validate raw SDK state in the receiver process, never in the sender."""
-    def __init__(self):
+    def __init__(self, record_packets=False):
         from command_transport import FastCRC
         self.latest = None
         self.last_tick = None
         self.bad_states = 0
         self.crc = FastCRC()
+        self.record_packets = record_packets
+        self.last_packet = None
+        self.last_received = 0.
+        self.last_outcome = 2
+        self.last_error = None
 
     def on_state(self, message):
         received = time.monotonic()
+        self.last_received, self.last_packet = received, None
+        self.last_outcome, self.last_error = 2, None
         try:
+            # Reuse the CRC packing already needed for accepted packets. When
+            # recording, also retain rejected/duplicate frames for diagnosis.
+            checksum = self.crc.Crc(message) if self.record_packets else None
+            if self.record_packets:
+                self.last_packet = self.crc.last_packed
             if message.tick == self.last_tick:
+                self.last_outcome = 1
                 return
             if message.mode_machine != 5 or message.mode_pr != 0:
                 raise ValueError("Expected unlocked 29-DOF G1 (mode_machine=5), PR coordinates")
-            if self.crc.Crc(message) != message.crc:
+            if (self.crc.Crc(message) if checksum is None else checksum) != message.crc:
                 raise ValueError("LowState CRC mismatch")
             q = np.array([motor.q for motor in message.motor_state[:29]], dtype=np.float32)
             dq = np.array([motor.dq for motor in message.motor_state[:29]], dtype=np.float32)
@@ -238,8 +271,10 @@ class StateDecoder:
             keys, axes = parse_remote(message.wireless_remote)
             self.latest = RobotState(q, dq, quaternion, gyro, keys, axes, received, message.mode_machine)
             self.last_tick = message.tick
-        except (ValueError, TypeError, IndexError):
+            self.last_outcome = 0
+        except (ValueError, TypeError, IndexError, struct.error, OverflowError) as error:
             self.bad_states += 1
+            self.last_error = str(error)
 
 
 class SharedRobotState:
@@ -297,7 +332,7 @@ class SharedRobotState:
             lock.release()
 
 
-def state_receiver_worker(shared, interface, domain=0, topic="rt/lowstate"):
+def state_receiver_worker(shared, interface, domain=0, topic="rt/lowstate", log_client=None):
     """Own all high-rate LowState deserialization/CRC in a separate Python GIL."""
     signal.signal(signal.SIGINT, signal.SIG_IGN)
     subscriber = None
@@ -305,7 +340,7 @@ def state_receiver_worker(shared, interface, domain=0, topic="rt/lowstate"):
         from unitree_sdk2py.core.channel import ChannelFactoryInitialize, ChannelSubscriber
         from unitree_sdk2py.idl.unitree_hg.msg.dds_ import LowState_
         ChannelFactoryInitialize(domain, interface)
-        decoder = StateDecoder()
+        decoder = StateDecoder(record_packets=log_client is not None)
 
         def on_state(message):
             previous = decoder.latest
@@ -313,6 +348,8 @@ def state_receiver_worker(shared, interface, domain=0, topic="rt/lowstate"):
             shared.bad_states.value = decoder.bad_states
             if decoder.latest is not previous:
                 shared.publish(decoder.latest)
+            if log_client is not None:
+                record_received_state(log_client, decoder)
 
         subscriber = ChannelSubscriber(topic, LowState_)
         # No extra Python queue/thread: this process only receives state.
@@ -322,22 +359,39 @@ def state_receiver_worker(shared, interface, domain=0, topic="rt/lowstate"):
     except BaseException as error:
         shared.failed.value = 1
         shared.errors.put(f"{type(error).__name__}: {error}")
+        log_json(log_client, "receiver_error", {"error": f"{type(error).__name__}: {error}"})
     finally:
         if subscriber:
             subscriber.Close()
 
 
+def record_received_state(log_client, decoder):
+    """Record the full state packet without allowing recorder failure to stop RX."""
+    try:
+        if decoder.last_packet is not None:
+            log_client.emit("state", encode_state_record(
+                decoder.last_packet, decoder.last_received, decoder.last_outcome),
+                timestamp_ns=int(decoder.last_received * 1e9))
+        if decoder.last_error is not None:
+            log_client.emit("state_rejected", json_payload({
+                "received": decoder.last_received, "reason": decoder.last_error}))
+    except Exception as error:
+        record_log_error(log_client, "state logging failed: %s" % error)
+
+
 class RobotDDS:
-    def __init__(self, interface, *, domain=0, state_topic="rt/lowstate", command_topic="rt/lowcmd"):
+    def __init__(self, interface, *, domain=0, state_topic="rt/lowstate", command_topic="rt/lowcmd",
+                 log_client=None):
         from command_transport import CommandWriter
         from unitree_sdk2py.core.channel import ChannelFactoryInitialize, ChannelPublisher
         from unitree_sdk2py.idl.unitree_hg.msg.dds_ import LowCmd_
         self.released = False
         self._latest = None
+        self.receiver_log_client = log_client
         context = mp.get_context("spawn")
         self.receiver = SharedRobotState(context)
         self.receiver_process = context.Process(target=state_receiver_worker,
-            args=(self.receiver, interface, domain, state_topic), name="g1-state-receiver", daemon=True)
+            args=(self.receiver, interface, domain, state_topic, log_client), name="g1-state-receiver", daemon=True)
         self.receiver_process.start()
         self.publisher = None
         try:
@@ -394,8 +448,76 @@ class RobotDDS:
         if self.receiver_process.is_alive():
             self.receiver_process.terminate()
             self.receiver_process.join(1.)
+            record_log_error(self.receiver_log_client,
+                             "Receiver required forced termination; tail records may be missing")
         if self.publisher:
             self.publisher.Close()
+
+
+def publish_frame(robot, status, frame, log_client, scheduler, work_seconds=0.):
+    """One actual SDK write, plus a bounded memory copy when logging is enabled."""
+    if log_client is None:
+        if robot is not None:
+            robot.transport.write_versioned(status, frame.q, frame.kp, frame.kd, frame.sequence)
+        return
+    started = time.monotonic()
+    success = False
+    try:
+        if robot is not None:
+            robot.transport.write_versioned(status, frame.q, frame.kp, frame.kd, frame.sequence)
+            success = True
+    finally:
+        finished = time.monotonic()
+        transport = robot.transport if robot is not None else None
+        try:
+            if success and transport.last_attempt_packet is None:
+                log_client.record_error("Successful SDK write has no diagnostic packet")
+            log_client.emit("send", encode_send_record(
+                transport.last_attempt_packet if transport is not None else None,
+                write_started=started, write_finished=finished,
+                command_sequence=frame.sequence, epoch=frame.epoch, generation=frame.generation,
+                mode=frame.mode, success=success, simulated=robot is None,
+                state_received=status.received if status is not None else float("nan"),
+                command_sampled=frame.sampled, command_produced=frame.produced,
+                work_seconds=work_seconds,
+                prepare_seconds=transport.last_prepare_seconds if transport is not None else 0.,
+                write_seconds=transport.last_write_seconds if transport is not None else 0.,
+                wake_lateness=scheduler.lateness, missed_slots=scheduler.missed,
+                write_attempted=transport.last_write_attempted if transport is not None else False,
+            ), timestamp_ns=int(finished * 1e9))
+        except Exception as error:
+            # A disk/recorder/encoding problem must not interrupt a motor write.
+            record_log_error(log_client, "send logging failed: %s" % error)
+
+
+def log_metadata(args, contract, model_sha256):
+    def git(*arguments):
+        try:
+            return subprocess.run(["git", "-C", str(HERE)] + list(arguments),
+                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, check=True,
+                timeout=2.).stdout
+        except (OSError, subprocess.SubprocessError):
+            return None
+    revision = git("rev-parse", "HEAD")
+    dirty = git("status", "--porcelain", "--untracked-files=no")
+    from raw_sdk_log import PACKET_SCHEMAS
+    files = ("g1_cane_controller.py", "control_runtime.py", "cane_policy.py",
+             "command_transport.py", "flight_recorder.py", "policy_log.py", "runtime_log.py")
+    return {
+        "git_commit": revision.decode().strip() if revision else None,
+        "git_tracked_files_dirty": bool(dirty) if dirty is not None else None,
+        "python": sys.version, "architecture": platform.machine(),
+        "wall_time_ns": time.time_ns(), "monotonic_ns": time.monotonic_ns(),
+        "model_sha256": model_sha256, "contract": contract,
+        "arguments": {key: str(value) if isinstance(value, Path) else value
+                      for key, value in vars(args).items()},
+        "source_sha256": {name: hashlib.sha256((HERE / name).read_bytes()).hexdigest()
+                          for name in files},
+        "send_hz": 1. / SEND_DT, "policy_hz": 1. / POLICY_DT,
+        "runtime_log_schema": RUNTIME_LOG_SCHEMA, "sdk_packet_schemas": PACKET_SCHEMAS,
+        "scope": "All received LowState fields, each SDK Write attempt, each control/policy step and recurrent states. No camera/audio/network-pcap capture.",
+        "simulated": args.dry_run,
+    }
 
 
 def main():
@@ -408,6 +530,9 @@ def main():
     parser.add_argument("--init-seconds", type=float, default=3.)
     parser.add_argument("--damping-kd", type=float, default=3.)
     parser.add_argument("--cache-dir", type=Path, help="Extract cache snapshots on policy exit, for diagnosis only")
+    parser.add_argument("--log-dir", type=Path, default=HERE / "logs",
+                        help="Parent for a unique run directory; complete logging is enabled by default")
+    parser.add_argument("--no-log", action="store_true", help="Explicitly disable diagnostic recording")
     parser.add_argument("--max-vx", type=float, default=1.)
     parser.add_argument("--max-vy", type=float, default=1.)
     parser.add_argument("--max-wz", type=float, default=1.25)
@@ -438,6 +563,12 @@ def main():
     states = None
     stopping = False
     status_printer = LatestStatusPrinter()
+    recorder, send_log = None, None
+    log_clients = {}
+
+    def log_event(message):
+        status_printer.submit_event(message)
+        log_json(send_log, "event", {"message": message})
 
     def stop(signum, frame):
         nonlocal stopping
@@ -446,14 +577,23 @@ def main():
     signal.signal(signal.SIGINT, stop)
     signal.signal(signal.SIGTERM, stop)
     try:
+        if not args.no_log:
+            from flight_recorder import Recorder
+            run_name = time.strftime("%Y%m%d_%H%M%S") + "_%d_%d" % (time.time_ns() % 1000000000, os.getpid())
+            run_directory = args.log_dir.expanduser().resolve() / run_name
+            recorder = Recorder(context, run_directory, log_metadata(args, contract, digest))
+            log_clients = recorder.start()
+            send_log = log_clients["send"]
+            log_event("[Log] 完整日志目录：%s" % run_directory)
         if args.interface:
-            robot = RobotDDS(args.interface)
+            robot = RobotDDS(args.interface, log_client=log_clients.get("state"))
             states = robot.receiver
         else:
             states = SharedRobotState(context)
         process = context.Process(target=control_worker,
             args=(commands, states, contract, args.init_seconds, args.damping_kd, limits,
-                  str(args.model), str(args.cache_dir) if args.cache_dir else None),
+                  str(args.model), str(args.cache_dir) if args.cache_dir else None,
+                  log_clients.get("policy")),
             name="g1-control-50hz", daemon=True)
         process.start()
         ready_deadline = time.monotonic() + 30.
@@ -480,9 +620,9 @@ def main():
                 raise RuntimeError(f"No valid PR G1-29 LowState in 10 s (rejected={robot.bad_states})")
             if stopping:
                 return
-            robot.release_motion(log=status_printer.submit_event)
+            robot.release_motion(log=log_event)
         commands.enabled.set()
-        status_printer.submit_event("Ready: DAMPING. L2+Up -> DEFAULT (3x PD); release + L2+Up -> POLICY; L2+Down -> DAMPING.")
+        log_event("Ready: DAMPING. L2+Up -> DEFAULT (3x PD); release + L2+Up -> POLICY; in POLICY, release + L2+Up -> DAMPING; L2+Down -> DAMPING anytime.")
         start = time.monotonic()
         scheduler, timing = Deadline(), LoopTiming()
         rate_meter = LoopRateMeter(start, worker_count=commands.loops.value)
@@ -517,14 +657,13 @@ def main():
                 worker_ok=(not commands.failed.value and process.is_alive()
                            and (robot is None or robot.receiver_ok)))
             work_seconds = time.monotonic() - loop_started
-            if robot:
-                robot.transport.write_versioned(status, frame.q, frame.kp, frame.kd, frame.sequence)
+            publish_frame(robot, status, frame, send_log, scheduler, work_seconds)
             last_frame = frame
             timing.add(work_seconds, robot.transport.last_prepare_seconds if robot else 0.,
                        robot.transport.last_write_seconds if robot else 0., scheduler.lateness)
             count += 1
             if (guard.mode, guard.reason) != (last_mode, last_reason):
-                status_printer.submit_event(f"mode={guard.mode.name}: {guard.reason}")
+                log_event(f"mode={guard.mode.name}: {guard.reason}")
                 last_mode, last_reason = guard.mode, guard.reason
             now = time.monotonic()
             policy_count = command.model_count if command is not None else 0
@@ -536,7 +675,7 @@ def main():
                     except Empty:
                         pass
                     else:
-                        status_printer.submit_event(f"Control worker error: {detail}")
+                        log_event(f"Control worker error: {detail}")
                         worker_error_reported = True
                 if robot and states.failed.value and not receiver_error_reported:
                     try:
@@ -544,7 +683,7 @@ def main():
                     except Empty:
                         pass
                     else:
-                        status_printer.submit_event(f"LowState receiver error: {detail}")
+                        log_event(f"LowState receiver error: {detail}")
                         receiver_error_reported = True
                 send_hz, worker_hz, model_hz = rates
                 infer_ms = command.infer_seconds * 1000 if command is not None and guard.mode == Mode.POLICY else 0.
@@ -552,12 +691,29 @@ def main():
                 rx_hz = (rx_count-rx_report_count)/(now-rx_report_time)
                 rx_report_count, rx_report_time = rx_count, now
                 state_age_ms = (now-status.received)*1000 if status is not None else float("inf")
+                timing_report = timing.report()
+                log_dropped = sum(client.dropped for client in log_clients.values())
+                log_failed = recorder.failed if recorder is not None else False
+                if send_log is not None:
+                    log_json(send_log, "rates", {
+                        "mode": guard.mode.name, "send_hz": send_hz,
+                        "control_hz": worker_hz, "model_hz": model_hz, "infer_ms": infer_ms,
+                        "missed_send_slots": scheduler.missed,
+                        "state_age_ms": state_age_ms if np.isfinite(state_age_ms) else None,
+                        "receive_hz": rx_hz, "timing": timing_report,
+                        "log_dropped": log_dropped, "log_failed": log_failed,
+                        "log_error": recorder.error if log_failed else None,
+                    })
                 status_printer.submit(f"mode={guard.mode.name} | 发送循环={send_hz:.1f} Hz | "
                     f"推理循环={worker_hz:.1f} Hz | 模型调用={model_hz:.1f} Hz | "
                     f"infer_ms={infer_ms:.3f} | missed_send_slots={scheduler.missed} | "
-                    f"state_age_ms={state_age_ms:.1f} | 接收={rx_hz:.1f} Hz | {timing.report()}")
+                    f"state_age_ms={state_age_ms:.1f} | 接收={rx_hz:.1f} Hz | {timing_report} | "
+                    f"log_drop={log_dropped} | log_error={recorder.error if log_failed else 'none'}")
             scheduler.wait()
-        status_printer.submit_event(f"Stopped: send iterations={count}, missed slots={scheduler.missed}")
+        log_event(f"Stopped: send iterations={count}, missed slots={scheduler.missed}")
+    except BaseException as error:
+        log_event(f"Controller exception: {type(error).__name__}: {error}")
+        raise
     finally:
         commands.enabled.clear()
         # The sender's prebuilt damping command never waits for the control worker.
@@ -568,20 +724,31 @@ def main():
                 try:
                     status = states.read_status(status)
                     frame = guard.select(time.monotonic(), status, command, worker_ok=False)
-                    robot.transport.write_versioned(status, frame.q, frame.kp, frame.kd, frame.sequence)
+                    publish_frame(robot, status, frame, send_log, scheduler)
                 except Exception as error:
-                    status_printer.submit_event(f"Shutdown damping write failed: {error}")
+                    log_event(f"Shutdown damping write failed: {error}")
                     break
                 scheduler.wait()
-        commands.stop.set()
-        if process is not None:
-            process.join(3.)
-            if process.is_alive():
-                process.terminate()
-                process.join(1.)
-        if robot:
-            robot.close()
-        status_printer.close()
+        try:
+            commands.stop.set()
+            if process is not None:
+                process.join(3.)
+                if process.is_alive():
+                    log_event("Control worker did not exit; terminating after damping")
+                    process.terminate()
+                    process.join(1.)
+                    record_log_error(log_clients.get("policy"),
+                                     "Control worker required forced termination; tail records may be missing")
+            if robot:
+                robot.close()
+        finally:
+            try:
+                if recorder is not None:
+                    summary = recorder.close(timeout=10.)
+                    status_printer.submit_event("[Log] 完整=%s，错误=%s" % (
+                        summary.get("healthy", False), summary.get("errors", [])))
+            finally:
+                status_printer.close()
 
 
 if __name__ == "__main__":

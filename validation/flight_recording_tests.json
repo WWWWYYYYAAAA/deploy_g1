@@ -1,0 +1,21 @@
+{
+  "date": "2026-12-06",
+  "tests": {
+    "python3.10.12": 180,
+    "python3.8.20": 180
+  },
+  "source_sha256": {
+    "g1_cane_controller.py": "7985ea89e811c04db2e20457a60da7b929bb465637800492c54877b1cf29b289",
+    "control_runtime.py": "54f555fb3c66b2a6801f788f50c9e71dde9139723f6918de46036f6dd32e4b9f",
+    "command_transport.py": "fb6849bbca133730035e0c28dfcfc34fe3cff66d8f8180b3da7ef33748da7f95",
+    "flight_recorder.py": "d13eb965c92aa120306da7a776ede4bcd654767d24691461b88003e4b9c4854c",
+    "runtime_log.py": "4da84343c4f504be987fc985d5fe2336948e43f030f1bab022e738b95c89f810",
+    "raw_sdk_log.py": "b701d30c868265b64bc4936493f91698424d4dbb5e33249c62ce848ecda2058d",
+    "policy_log.py": "26565a554822ad46d274d89a20abfeac1c59dab17ded1c8bdb74cf75ffc46eb6",
+    "analyze_log.py": "f66350789a9f0cf8c00b4a8c8cc014c2804614b56e1e450df4dd37297f062d08"
+  },
+  "loopback_report": "flight_recording_loopback_python310.json",
+  "python38_report": "flight_recording_python38.json",
+  "physical_robot_connected": false,
+  "robot_instability_root_cause": "Unresolved; collect real robot logs for analysis."
+}

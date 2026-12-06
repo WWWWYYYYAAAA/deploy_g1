@@ -1,0 +1,72 @@
+{
+  "date": "2026-12-06",
+  "incident": "User reports stable DEFAULT and initial POLICY, then oscillation/fall after joystick input. No incident sensor/action trace available.",
+  "root_cause": "UNRESOLVED; offline alignment passing does not establish real-robot stability.",
+  "robot_connection": false,
+  "source_checkpoint": "unitree_rl_mjlab/logs/rsl_rl/g1_cane_terrain_v6/2026-12-03_09-04-14/model_20000.pt",
+  "model_sha256": "6b4c83afdf290674c9bca6a6057923c86523aa525d3d805d3883e6776eecfa75",
+  "direct_training_actor_comparison": {
+    "steps": 160,
+    "reset_step": 111,
+    "actor_vs_bundled_torchscript_max_absolute_error": 0.0,
+    "actor_vs_onnx_max_absolute_errors": {
+      "actions": 1.9073486328125e-06,
+      "cache": 1.430511474609375e-06,
+      "hidden": 9.5367431640625e-07,
+      "height": 1.7508864402770996e-07
+    },
+    "inputs": "Continuous synthetic physical-unit observations; original training CaneActor loaded directly from checkpoint, independent from exporter."
+  },
+  "training_environment_observation_comparison": {
+    "steps": 150,
+    "max_absolute_errors": {
+      "frame": 2.2351741790771484e-08,
+      "history": 2.2351741790771484e-08,
+      "target": 0.0,
+      "default": 0.0
+    },
+    "scope": "Offline CPU MuJoCo/mjlab only, no DDS; bundled TorchScript; flat manual playback, 0/.13/.4/0 forward command; physical target comparison accounts for training randomized encoder bias",
+    "encoder_bias_max_abs_rad": 0.014815186150372028,
+    "terminated_steps": 0,
+    "truncated_steps": 0,
+    "root_z_min_m": 0.7675896883010864,
+    "limitations": "One 3-second flat-terrain simulation, sampled randomization and command sequence only; not a hardware or DDS closed-loop validation."
+  },
+  "sdk_packet_comparison": {
+    "writes": 2000,
+    "damping_events": 6,
+    "byte_mismatches": 0,
+    "reference": "Fresh SDK LowCmd objects, original SDK CRC and serialization; no DDS initialized."
+  },
+  "confirmed_command_differences": {
+    "play_deadzone": 0.12,
+    "deployment_deadzone": 0.08,
+    "play_nonzero_xy_speed_floor_m_per_s": 0.4,
+    "deployment_nonzero_xy_speed_floor_m_per_s": 0.0,
+    "joystick_forward_examples": [
+      {
+        "fraction": 0.1,
+        "play_vx": 0.0,
+        "deploy_vx": 0.02173913043478261
+      },
+      {
+        "fraction": 0.2,
+        "play_vx": 0.4,
+        "deploy_vx": 0.13043478260869565
+      }
+    ],
+    "interpretation": "Confirmed manual-play mismatch, not proven cause. Automatic flat training includes low speeds. Do not increase hardware speed to .4 as an unverified fix."
+  },
+  "unverified_hardware_factors": [
+    "Latest on-robot deployed commit and send/inference timing during motion",
+    "Measured gyro/quaternion/joint q,dq/joystick axes and actual q targets during incident",
+    "Actual hand/cane geometry, inertia and attachment vs training",
+    "Real actuator response, torque saturation and delay vs simulation"
+  ],
+  "changes_intentionally_not_made": [
+    "No arbitrary PD adjustment",
+    "No increase of minimum joystick speed",
+    "No policy target interpolation",
+    "No hardware control test"
+  ]
+}

@@ -2,6 +2,7 @@
 import dataclasses
 from pathlib import Path
 import random
+import struct
 import sys
 from types import SimpleNamespace
 
@@ -294,3 +295,58 @@ def test_versioned_publish_failure_raises_for_both_cached_and_new_versions(trans
         writer.write_versioned(state, q, kp, kd, version=next_version)
     assert len(publisher.payloads) == 2
     assert writer.last_write_seconds >= 0
+
+
+def test_fast_crc_retains_the_original_packed_bytes_without_copying():
+    crc = FastCRC()
+    assert crc.last_packed is None
+    packed = struct.pack("<4I", 1, 2, 3, 4)
+    crc._CRC__Trans(packed)
+    assert crc.last_packed is packed
+
+
+def test_complete_command_log_packet_has_new_crc_and_reuses_identity_for_500_sends(transport):
+    from raw_sdk_log import decode_lowcmd_packet, LOWCMD_SIZE
+
+    writer, publisher, calls, _ = transport
+    assert writer.last_packet is None
+    # Ensure the pre-calculation CRC word is visibly different from the new one.
+    writer.command.crc = 0x12345678
+    state, q, kp, kd = inputs()
+    writer.write_versioned(state, q, kp, kd, version=9)
+    packet = writer.last_packet
+    assert isinstance(packet, bytes) and len(packet) == LOWCMD_SIZE == 1004
+    assert struct.unpack_from("<I", writer.crc.last_packed, 1000)[0] == 0x12345678
+    decoded = decode_lowcmd_packet(packet)
+    assert decoded["crc"] == writer.command.crc != 0x12345678
+    assert decoded["crc"] == CRC().Crc(writer.command)
+    assert packet[:-4] == writer.crc.last_packed[:-4]
+    for _ in range(499):
+        writer.write_versioned(state, q, kp, kd, version=9)
+        assert writer.last_packet is packet
+    assert len(publisher.payloads) == 500
+    assert calls == {"serialize": 1, "crc": 1}
+    writer.write_versioned(state, q + .5, kp, kd, version=10)
+    assert writer.last_packet is not packet
+    assert decode_lowcmd_packet(writer.last_packet)["motor_cmd"][0]["q"] == q[0] + .5
+
+
+def test_failed_command_preparation_does_not_replace_last_complete_log_packet(transport, monkeypatch):
+    writer, publisher, _, _ = transport
+    state, q, kp, kd = inputs()
+    writer.write_versioned(state, q, kp, kd, version=1)
+    packet = writer.last_packet
+    invalid = q.copy()
+    invalid[0] = np.nan
+    with pytest.raises(ValueError, match="Nonfinite"):
+        writer.write_versioned(state, invalid, kp, kd, version=2)
+    assert writer.last_packet is packet
+
+    def failed_crc(command):
+        raise RuntimeError("CRC preparation failed")
+
+    monkeypatch.setattr(writer.crc, "Crc", failed_crc)
+    with pytest.raises(RuntimeError, match="preparation failed"):
+        writer.write_versioned(state, q + 1., kp, kd, version=3)
+    assert writer.last_packet is packet
+    assert len(publisher.payloads) == 1

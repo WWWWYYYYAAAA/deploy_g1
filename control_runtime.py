@@ -11,7 +11,7 @@ import time
 import numpy as np
 
 from g1_cane_controller import (
-    ControlCore, DOWN, L2, Mode, POLICY_DT, PolicyResult, joystick_command,
+    ControlCore, DOWN, L2, Mode, POLICY_DT, PolicyResult, UP, joystick_command,
 )
 
 _MODE_REASONS = {Mode.DAMPING: "damping", Mode.DEFAULT: "moving to default pose",
@@ -101,15 +101,22 @@ class CommandGuard:
         self.state_timeout, self.target_timeout = state_timeout, target_timeout
         self.inhibited = False
         self.mode, self.reason = Mode.DAMPING, "startup"
+        self._up = True  # A held POLICY-entry chord is not a second press.
         self._damping = CommandSnapshot(
             _readonly(np.zeros(29)), _readonly(np.zeros(29)),
             _readonly(np.full(29, damping_kd)),
         )
 
     def select(self, now, status, command, worker_ok=True):
+        up = status is not None and bool(status.keys & L2 and status.keys & UP)
+        rising = up and not self._up
+        if status is not None:
+            self._up = up
         down = status is not None and bool(status.keys & L2 and status.keys & DOWN)
         if down:
             reason = "L2+Down"
+        elif rising and self.mode == Mode.POLICY:
+            reason = "L2+Up"
         elif status is None or not 0 <= now - status.received <= self.state_timeout:
             reason = "stale LowState"
         elif not worker_ok:
@@ -152,14 +159,47 @@ def _validate_state(state):
 
 
 def control_worker(commands, states, contract, init_seconds, damping_kd, limits,
-                   model_path, cache_dir):
+                   model_path, cache_dir, log_client=None):
     """Own mode transitions, ONNX/cache, validation and q/PD at 50 Hz."""
     signal.signal(signal.SIGINT, signal.SIG_IGN)
 
-    policy = history = None
+    policy = history = core = None
     active = False
     policy_epoch = -1
     previous_action = np.zeros(29, dtype=np.float32)
+    model_count = 0
+    log_error_reported = False
+
+    def emit(kind, metadata, arrays=None, timestamp=None):
+        """Only encode/copy into the recorder ring; never write or compress here."""
+        nonlocal log_error_reported
+        if log_client is None:
+            return
+        try:
+            from policy_log import encode_record
+            stamp = time.monotonic() if timestamp is None else timestamp
+            log_client.emit(kind, encode_record(metadata, arrays or {}),
+                            timestamp_ns=int(stamp * 1e9))
+        except Exception as error:
+            # Recording is observational: failures must not prevent damping or
+            # replace the original inference/control exception.
+            message = "Control flight recording failed: {}: {}".format(type(error).__name__, error)
+            try:
+                log_client.record_error(message)
+            except Exception:
+                pass
+            if not log_error_reported:
+                commands.errors.put(message)
+                log_error_reported = True
+
+    def state_arrays(state, command):
+        return {"q": state.q, "dq": state.dq, "quaternion": state.quaternion,
+                "gyro": state.gyro, "axes": np.asarray(state.axes), "command": command}
+
+    def memory_arrays(suffix):
+        return {"cache_" + suffix: policy.cache.copy(),
+                "h_" + suffix: policy.h_in.copy(),
+                "height_" + suffix: policy.height_in.copy()}
 
     def save():
         if cache_dir and active:
@@ -172,11 +212,15 @@ def control_worker(commands, states, contract, init_seconds, damping_kd, limits,
 
     def reset_policy(epoch):
         nonlocal active, policy_epoch
+        old_epoch, was_active = policy_epoch, active
         save()
         policy.reset()
         history.reset()
         previous_action.fill(0)
         active, policy_epoch = False, epoch
+        emit("policy_reset", {"old_epoch": old_epoch, "epoch": epoch,
+                              "was_active": was_active, "model_count": model_count,
+                              "reason": core.reason, "policy_steps": 0})
 
     try:
         from cane_policy import CanePolicy, ObservationHistory, compose_observation, projected_gravity_wxyz
@@ -185,16 +229,20 @@ def control_worker(commands, states, contract, init_seconds, damping_kd, limits,
         policy, history = CanePolicy(model_path), ObservationHistory()
         policy.infer(np.zeros((1, 1164), dtype=np.float32))
         policy.reset()
+        emit("policy_reset", {"old_epoch": None, "epoch": -1, "was_active": False,
+                              "reason": "startup_after_warmup", "model_count": 0,
+                              "policy_steps": 0, "warmup_excluded": True})
         commands.ready.set()
         state, previous_result = None, None
         handled_generation = int(commands.emergency_generation.value)
-        model_count = 0
         deadline = time.monotonic()
         while not commands.stop.is_set():
             if commands.enabled.is_set():
                 state = states.read(state)
                 if state is not None:
                     _validate_state(state)
+                    mode_before = core.mode
+                    step_metadata = step_arrays = None
                     generation = int(commands.emergency_generation.value)
                     interrupted = generation != handled_generation
                     if interrupted:
@@ -204,6 +252,7 @@ def control_worker(commands, states, contract, init_seconds, damping_kd, limits,
                     target, kp, kd = core.tick(now, state, previous_result,
                                                force_damping=interrupted)
                     infer_seconds = 0.
+                    command = joystick_command(state.axes, limits=limits)
                     if core.mode == Mode.POLICY:
                         if not active or policy_epoch != core.epoch:
                             reset_policy(core.epoch)
@@ -211,11 +260,44 @@ def control_worker(commands, states, contract, init_seconds, damping_kd, limits,
                         started = time.monotonic()
                         frame = compose_observation(
                             state.gyro, projected_gravity_wxyz(state.quaternion),
-                            joystick_command(state.axes, limits=limits), state.q, state.dq,
+                            command, state.q, state.dq,
                             previous_action, core.default,
                         )
-                        actions = policy.infer(history.append(frame))
-                        infer_seconds = time.monotonic() - started
+                        observation = history.append(frame)
+                        if log_client is not None:
+                            step_arrays = state_arrays(state, command)
+                            step_arrays.update({"obs": observation, "frame": frame,
+                                                "previous_action": previous_action.copy()})
+                            step_arrays.update(memory_arrays("before"))
+                            step_metadata = {"inference_epoch": core.epoch,
+                                             "inference_generation": handled_generation,
+                                             "infer_started": started,
+                                             "model_started": time.monotonic(),
+                                             "policy_steps_before": policy.steps}
+                        try:
+                            actions = policy.infer(observation)
+                        except BaseException as error:
+                            if step_metadata is not None:
+                                error_finished = time.monotonic()
+                                step_metadata.update({"discarded": True,
+                                    "error": "{}: {}".format(type(error).__name__, error),
+                                    "infer_finished": error_finished, "model_finished": error_finished,
+                                    "received": state.received,
+                                    "sampled": state.received, "keys": int(state.keys),
+                                    "mode": int(core.mode), "epoch": core.epoch,
+                                    "generation": int(commands.emergency_generation.value),
+                                    "model_count": model_count, "command_sequence": None})
+                                step_arrays.update(memory_arrays("after"))
+                                emit("policy_error", step_metadata, step_arrays)
+                            raise
+                        finished = time.monotonic()
+                        infer_seconds = finished - started
+                        if step_metadata is not None:
+                            step_arrays.update(memory_arrays("after"))
+                            step_arrays["actions"] = actions.copy()
+                            step_metadata.update({"infer_finished": finished,
+                                                  "model_finished": finished,
+                                                  "policy_steps": policy.steps})
                         previous_action = actions.copy()
                         active = True
                         model_count += 1
@@ -245,10 +327,34 @@ def control_worker(commands, states, contract, init_seconds, damping_kd, limits,
                         if active or policy_epoch != core.epoch:
                             reset_policy(core.epoch)
                         previous_result, infer_seconds = None, 0.
-                    commands.publish(target, kp, kd, mode=core.mode, epoch=core.epoch,
-                                     generation=handled_generation, sampled=state.received,
-                                     produced=time.monotonic(), model_count=model_count,
-                                     infer_seconds=infer_seconds)
+                    produced = time.monotonic()
+                    sequence = commands.publish(target, kp, kd, mode=core.mode, epoch=core.epoch,
+                                                generation=handled_generation, sampled=state.received,
+                                                produced=produced, model_count=model_count,
+                                                infer_seconds=infer_seconds)
+                    if log_client is not None:
+                        metadata = {"mode_before": int(mode_before), "mode": int(core.mode),
+                                    "reason": core.reason, "epoch": core.epoch,
+                                    "generation": handled_generation,
+                                    "emergency_generation_at_log": int(commands.emergency_generation.value),
+                                    "keys": int(state.keys), "received": state.received,
+                                    "sampled": state.received, "produced": produced,
+                                    "model_count": model_count, "control_loop": int(commands.loops.value),
+                                    "command_sequence": sequence, "infer_seconds": infer_seconds}
+                        if step_metadata is not None:
+                            metadata.update(step_metadata)
+                            metadata["discarded"] = (
+                                core.mode != Mode.POLICY or core.epoch != metadata["inference_epoch"]
+                                or metadata["inference_generation"] != handled_generation
+                                or handled_generation != metadata["emergency_generation_at_log"])
+                            arrays, kind = step_arrays, "policy_step"
+                        else:
+                            metadata.update({"infer_started": None, "infer_finished": None,
+                                             "model_started": None, "model_finished": None,
+                                             "discarded": False, "policy_steps": policy.steps})
+                            arrays, kind = state_arrays(state, command), "control_step"
+                        arrays.update({"target_q": target, "kp": kp, "kd": kd})
+                        emit(kind, metadata, arrays, timestamp=produced)
             commands.loops.value += 1
             deadline += POLICY_DT
             now = time.monotonic()
@@ -256,6 +362,13 @@ def control_worker(commands, states, contract, init_seconds, damping_kd, limits,
                 deadline += (int((now - deadline) / POLICY_DT) + 1) * POLICY_DT
             commands.stop.wait(max(0., deadline - now))
     except BaseException as error:
+        emit("control_error", {
+            "error": "{}: {}".format(type(error).__name__, error),
+            "mode": int(core.mode) if core is not None else None,
+            "epoch": core.epoch if core is not None else None,
+            "generation": int(commands.emergency_generation.value),
+            "model_count": model_count,
+        })
         commands.failed.value = 1
         commands.errors.put(f"{type(error).__name__}: {error}")
         commands.ready.set()
@@ -263,5 +376,9 @@ def control_worker(commands, states, contract, init_seconds, damping_kd, limits,
         try:
             save()
         except BaseException as error:
+            emit("cache_snapshot_error", {"error": "{}: {}".format(type(error).__name__, error),
+                                          "epoch": policy_epoch, "model_count": model_count})
             commands.failed.value = 1
             commands.errors.put(f"Cache extraction failed: {type(error).__name__}: {error}")
+        emit("control_stopped", {"epoch": policy_epoch, "active": active,
+                                 "model_count": model_count, "failed": bool(commands.failed.value)})
