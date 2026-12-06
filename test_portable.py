@@ -24,6 +24,16 @@ def test_bundled_models_and_training_configs_match_contract(name):
     assert hashlib.sha256(path.read_bytes()).hexdigest() == source["sha256"]
 
 
+@pytest.mark.parametrize("name", ("onnx", "env_yaml", "agent_yaml"))
+def test_velocity_bundled_sources_match_independent_contract(name):
+    contract = json.loads((HERE / "policy_contract_velocity.json").read_text())
+    source = contract["sources"][name]
+    path = HERE / source["path"]
+    path.resolve().relative_to(HERE)
+    assert not path.is_symlink()
+    assert hashlib.sha256(path.read_bytes()).hexdigest() == source["sha256"]
+
+
 def test_default_model_and_sdk_are_inside_the_deployment_directory():
     assert MODEL == HERE / "models" / "policy_model_20000.onnx"
     sdk = HERE / "vendor" / "unitree_sdk2_python"
@@ -32,12 +42,13 @@ def test_default_model_and_sdk_are_inside_the_deployment_directory():
         assert (sdk / name).is_file()
 
 
-def test_launch_from_foreign_cwd_ignores_host_pythonpath(tmp_path):
+@pytest.mark.parametrize("entry", ("g1_cane_controller.py", "g1_velocity_controller.py"))
+def test_launch_from_foreign_cwd_ignores_host_pythonpath(tmp_path, entry):
     poison = tmp_path / "unrelated host python"
     poison.mkdir()
     (poison / "numpy.py").write_text("raise RuntimeError('host PYTHONPATH leaked')\n")
     env = dict(os.environ, PYTHONPATH=str(poison))
-    result = subprocess.run([sys.executable, "-E", str(HERE / "g1_cane_controller.py"), "--help"],
+    result = subprocess.run([sys.executable, "-E", str(HERE / entry), "--help"],
                             cwd=tmp_path, env=env, capture_output=True, text=True, timeout=15)
     assert result.returncode == 0, result.stderr
     assert "interface" in result.stdout and "--dry-run" in result.stdout

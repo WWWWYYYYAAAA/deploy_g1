@@ -1,0 +1,193 @@
+{
+  "date": "2026-12-06",
+  "result": "PASS",
+  "artifact_kind": "offline_audit_of_local_mujoco_dds_physics_simulation",
+  "scope": "Read-only audit of recorded actual SDK DDS loopback with MuJoCo physics. No hardware; this audit does not initialize DDS.",
+  "physical_robot_connected": false,
+  "physical_dynamics_simulated": true,
+  "DDS_initialized_by_audit": false,
+  "source_log_backend": "mujoco_dds",
+  "source_log_run_id": "20261206_221710_294852938_169176",
+  "source_log_scenario": "cane_walk_v3",
+  "source_log_architecture": "x86_64",
+  "disk_cache_snapshot_enabled_in_source_run": false,
+  "source_log_git_commit": "fa35a2a06844780b8b0e045083c649f219ffa5e7",
+  "source_log_tracked_files_dirty": true,
+  "source_log_sha256": {
+    "analysis.json": "965d4f880589ceb196983a6947b20562aa4b4923e9cd2f8dafcf502a25dab0b5",
+    "manifest.json": "d6ec4f66261268211de43feb9466b90ccb5e989993f5577b4b1fb7e99d62d3e8",
+    "summary.json": "30ea51cecc77983cc22ddd9cf9cc41394fa2a0594e96aafda92b1346c57f8cfe",
+    "timeline.csv": "0c613759fcaa2365e17ba12f47f2bd4233f32ba36d7e752a26b95f8591f03f21",
+    "volume_000001.g1log.gz": "00b86e82f2826cc8d73259971b48e105c79b3a9bdc047c1f4feacab36309df14",
+    "volume_000002.g1log.gz": "07a168651a417b47dab1d0be434eb9100b499d7dcd4fb2d5511a50c5f7e17a9c",
+    "volume_000003.g1log.gz": "da8cae7dd4422563f7e1d353de3ba0fc071a5d7ba8606fb8e7fd6d2f03aeca0b",
+    "volume_000004.g1log.gz": "10dd79f9b19b64c3cac782c1b4e054f3c71c346679414c1e12fc2c97b76bdc26"
+  },
+  "logged_source_sha256": {
+    "g1_cane_controller.py": "f7ff221d0162805b4501e49987c4dad268d6bbae688ae3e389d072c04ddaf50d",
+    "control_runtime.py": "be705a1b7ab87f5d07270ff8148820ae89eb21d90142c9d8200d0eb47d09b53f",
+    "cane_policy.py": "ce080a2fd4d5f5b751b830401b5ad095e98c5ca59406d10c17049f2b1beceb8d",
+    "command_transport.py": "fb6849bbca133730035e0c28dfcfc34fe3cff66d8f8180b3da7ef33748da7f95",
+    "flight_recorder.py": "d13eb965c92aa120306da7a776ede4bcd654767d24691461b88003e4b9c4854c",
+    "policy_log.py": "26565a554822ad46d274d89a20abfeac1c59dab17ded1c8bdb74cf75ffc46eb6",
+    "runtime_log.py": "4da84343c4f504be987fc985d5fe2336948e43f030f1bab022e738b95c89f810",
+    "velocity_policy.py": "295ef335e1dd1d68c1b105bc117a796c1359cc7f2f056b0691d1a33872d5a31d",
+    "g1_velocity_controller.py": "eab948e0e1734813e29f2827fc35b4e4eab6ed12dd1fae792f73cce4d505e1ed",
+    "raw_sdk_log.py": "b701d30c868265b64bc4936493f91698424d4dbb5e33249c62ce848ecda2058d"
+  },
+  "replay_source_sha256": {
+    "cane_policy.py": "ce080a2fd4d5f5b751b830401b5ad095e98c5ca59406d10c17049f2b1beceb8d",
+    "policy_log.py": "26565a554822ad46d274d89a20abfeac1c59dab17ded1c8bdb74cf75ffc46eb6",
+    "flight_recorder.py": "d13eb965c92aa120306da7a776ede4bcd654767d24691461b88003e4b9c4854c"
+  },
+  "model_sha256": "6b4c83afdf290674c9bca6a6057923c86523aa525d3d805d3883e6776eecfa75",
+  "audit_script": "g1_frequency_results/cane_sim_log_cache_audit_20261206.py",
+  "audit_script_sha256": "4abac8fe3d29d1ff027c578e7b3289bdd007705ba06b885541487b0556c5e6b6",
+  "record_counts": {
+    "event": 8,
+    "state": 8852,
+    "send": 8750,
+    "policy_reset": 5,
+    "control_step": 202,
+    "rates": 16,
+    "policy_step": 648,
+    "control_stopped": 1
+  },
+  "source_sequence_gaps": {
+    "send": 0,
+    "state": 0,
+    "policy": 0
+  },
+  "recorder_completed": true,
+  "recorder_healthy": true,
+  "episodes": [
+    {
+      "epoch": 2,
+      "steps": 648,
+      "first_record_source_sequence": 207
+    }
+  ],
+  "reset_events": [
+    {
+      "old_epoch": null,
+      "epoch": -1,
+      "was_active": false,
+      "reason": "startup_after_warmup",
+      "model_count": 0,
+      "policy_steps": 0,
+      "warmup_excluded": true
+    },
+    {
+      "old_epoch": -1,
+      "epoch": 0,
+      "was_active": false,
+      "model_count": 0,
+      "reason": "shutdown",
+      "policy_steps": 0
+    },
+    {
+      "old_epoch": 0,
+      "epoch": 1,
+      "was_active": false,
+      "model_count": 0,
+      "reason": "moving to default pose",
+      "policy_steps": 0
+    },
+    {
+      "old_epoch": 1,
+      "epoch": 2,
+      "was_active": false,
+      "model_count": 0,
+      "reason": "policy",
+      "policy_steps": 0
+    },
+    {
+      "old_epoch": 2,
+      "epoch": 3,
+      "was_active": true,
+      "model_count": 648,
+      "reason": "shutdown",
+      "policy_steps": 0
+    }
+  ],
+  "all_policy_steps_replayed_twice": 648,
+  "replay_methods": [
+    "Continuous wrapper state from reset",
+    "Each step restored independently from logged before tensors"
+  ],
+  "discarded_inferences": 1,
+  "discarded_inference_records_emitted_after_exit_reset_event": 1,
+  "late_discarded_transitions": [
+    {
+      "policy_source_sequence": 855,
+      "inference_epoch": 2,
+      "output_epoch": 3,
+      "policy_steps": 648,
+      "command_sequence": 850,
+      "model_finished_monotonic_s": 13989.27588209,
+      "reset_event_monotonic_s": 13989.275919762,
+      "discarded": true
+    }
+  ],
+  "reset_event_order": "A reset event can precede emission of the just-completed discarded inference record. Its copied before/after tensors belong to inference_epoch, not the final output epoch. The audit groups memory continuity by inference_epoch.",
+  "consecutive_policy_calls_reusing_state_received_timestamp": 0,
+  "model_call_rate_hz": 49.99990605505092,
+  "comparison_counts": {
+    "first_previous_action_zero": 1,
+    "first_cache_zero": 1,
+    "first_h_zero": 1,
+    "first_height_zero": 1,
+    "independent_frame_composition": 648,
+    "frame_previous_raw_action": 648,
+    "history_oldest_to_newest_and_first_fill": 648,
+    "cache_shift_exact": 648,
+    "sequential_replay_before_cache": 648,
+    "sequential_replay_before_h": 648,
+    "sequential_replay_before_height": 648,
+    "sequential_replay_actions": 648,
+    "sequential_replay_after_cache": 648,
+    "sequential_replay_after_h": 648,
+    "sequential_replay_after_height": 648,
+    "restored_step_replay_actions": 648,
+    "restored_step_replay_cache": 648,
+    "restored_step_replay_h": 648,
+    "restored_step_replay_height": 648,
+    "previous_raw_action_continuity": 647,
+    "cache_feedback_continuity": 647,
+    "h_feedback_continuity": 647,
+    "height_feedback_continuity": 647
+  },
+  "max_absolute_errors": {
+    "first_previous_action_zero": 0.0,
+    "first_cache_zero": 0.0,
+    "first_h_zero": 0.0,
+    "first_height_zero": 0.0,
+    "independent_frame_composition": 0.0,
+    "frame_previous_raw_action": 0.0,
+    "history_oldest_to_newest_and_first_fill": 0.0,
+    "cache_shift_exact": 0.0,
+    "sequential_replay_before_cache": 0.0,
+    "sequential_replay_before_h": 0.0,
+    "sequential_replay_before_height": 0.0,
+    "sequential_replay_actions": 0.0,
+    "sequential_replay_after_cache": 0.0,
+    "sequential_replay_after_h": 0.0,
+    "sequential_replay_after_height": 0.0,
+    "restored_step_replay_actions": 0.0,
+    "restored_step_replay_cache": 0.0,
+    "restored_step_replay_h": 0.0,
+    "restored_step_replay_height": 0.0,
+    "previous_raw_action_continuity": 0.0,
+    "cache_feedback_continuity": 0.0,
+    "h_feedback_continuity": 0.0,
+    "height_feedback_continuity": 0.0
+  },
+  "violations": [],
+  "limitations": [
+    "This log has one policy episode and one shutdown-discarded final inference. Policy reentry and hand-controller emergency behavior require the separate offline worker lifecycle audit.",
+    "cache_dir was null in this run: recurrent tensors are validated from policy log records; disk NPZ snapshots are covered by the separate cache lifecycle audit.",
+    "Zero recorder drops proves log completeness, not physical network delivery or hardware behavior.",
+    "Correct observation and recurrent-state flow does not prove physical-robot stability or sensor/model calibration.",
+    "Raw logs remain external test artifacts and are not copied into the deployment repository."
+  ]
+}

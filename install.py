@@ -199,6 +199,8 @@ def prepare_native_dds(venv, python):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--dev", action="store_true", help="also install requirements-dev.txt")
+    parser.add_argument("--sim", action="store_true",
+                        help="also install MuJoCo for the local DDS simulator")
     parser.add_argument("--uv", action="store_true", help="use an already installed uv instead of pip")
     parser.add_argument("--build-dds", action="store_true",
                         help="build the native DDS/Python binding from source (automatic on ARM when needed)")
@@ -212,6 +214,8 @@ def main():
     requirements = [ROOT / "requirements.txt"]
     if args.dev:
         requirements.append(ROOT / "requirements-dev.txt")
+    if args.sim:
+        requirements.append(ROOT / "requirements-sim.txt")
     for requirement in requirements:
         if not requirement.is_file():
             raise RuntimeError(f"Required file is missing: {requirement}")
@@ -275,9 +279,18 @@ def main():
         run([python, "-E", "-m", "pip", "check"])
     # Import/CRC validation only: no --loopback and no robot interface.
     run([python, "-E", ROOT / "check_sdk.py"])
+    if args.sim:
+        # Import only; never start a viewer, simulator, or DDS participant.
+        run([python, "-E", "-c",
+             "import mujoco; print('MuJoCo simulation dependency:', mujoco.__version__)"])
     (venv / ".g1-deploy-location").write_text(str(venv) + "\n")
     print("\nEnvironment ready. Show controller options:")
     print(shlex.join([str(python), str(ROOT / "g1_cane_controller.py"), "--help"]))
+    print(shlex.join([str(python), str(ROOT / "g1_velocity_controller.py"), "--help"]))
+    if args.sim:
+        print("Local simulation options:")
+        for entry in ("simulate_cane_g1.py", "simulate_velocity_g1.py"):
+            print(shlex.join([str(python), str(ROOT / entry), "--help"]))
     print("Run the controller with your selected arguments:")
     print(shlex.join([str(python), str(ROOT / "g1_cane_controller.py")]))
 

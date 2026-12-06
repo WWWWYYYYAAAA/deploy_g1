@@ -1,0 +1,27 @@
+G1 deployment simulation models and meshes
+
+The model geometry and mesh assets are derived from the local Unitree RL Mjlab
+training project and its Unitree G1 robot description assets:
+https://github.com/unitreerobotics/unitree_rl_mjlab
+https://github.com/unitreerobotics/unitree_ros/tree/master/robots/g1_description
+
+Copyright 2016-2026 YuShu TECHNOLOGY CO., LTD. (Unitree Robotics).
+The upstream Unitree RL Mjlab license is included as LICENSE.unitree_rl_mjlab
+(Apache License 2.0). The Unitree ROS model/mesh upstream license is included as
+LICENSE.unitree_ros (BSD 3-Clause, upstream copyright 2016-2022).
+
+Modified 2026-12-06 for this deployment repository:
+- G1 cane model uses the user's V6 training robot geometry and rigid right cane.
+- G1 velocity model uses the ordinary G1 from the specified velocity training run.
+- Nominal training collision, armature, damping and inertia parameters retained.
+- Actuators converted to SDK-ordered torque motors. Position PD is applied once
+  by the Python simulator, not a second time inside the asset.
+- A normally inactive world-to-pelvis weld is available for initialization support;
+  runtime must disable it for unsupported walking. Robot body dynamics are unchanged.
+- Flat floor, display material, complete pelvis/torso IMU sensors and a default
+  pose keyframe added; reward-only probe geoms removed from the cane model.
+
+Mesh files are copied without modification. Detailed source hashes, exact model
+comparisons and interpretation limits are in model_metadata.json (cane) and
+velocity_model_metadata.json (ordinary G1). These are nominal physical models,
+not calibrated copies of a particular physical robot or of its motor firmware.

@@ -55,6 +55,33 @@ def test_installer_rejects_reusing_python310_environment_for_python38(tmp_path, 
         install.validate_environment(tmp_path, [3, 8])
 
 
+@pytest.mark.parametrize("with_sim", (False, True))
+def test_simulation_dependencies_are_opt_in_and_validation_never_launches_dds(
+        tmp_path, monkeypatch, with_sim):
+    (tmp_path / "requirements.txt").touch()
+    if with_sim:
+        (tmp_path / "requirements-sim.txt").write_text("mujoco==3.2.3\n")
+    venv = tmp_path / ".venv"
+    venv.mkdir()
+    python = venv / "bin/python"
+    commands = []
+    monkeypatch.setattr(install, "ROOT", tmp_path)
+    monkeypatch.setattr(install.platform, "system", lambda: "Linux")
+    monkeypatch.setattr(install.platform, "machine", lambda: "x86_64")
+    monkeypatch.setattr(install, "probe", lambda executable: {"version": [3, 8]})
+    monkeypatch.setattr(install, "validate_environment", lambda *args: python)
+    monkeypatch.setattr(install.shutil, "which", lambda name: "/bin/uv")
+    monkeypatch.setattr(install, "run", lambda args, **kwargs:
+                        commands.append([str(arg) for arg in args]) or SimpleNamespace(stdout=""))
+    monkeypatch.setattr(sys, "argv", ["install.py", "--uv"] + (["--sim"] if with_sim else []))
+    install.main()
+    extra_requirements = str(tmp_path / "requirements-sim.txt")
+    assert any(extra_requirements in command for command in commands) is with_sim
+    assert any("import mujoco;" in " ".join(command) for command in commands) is with_sim
+    assert not any("--loopback" in command or "--sim" in command for command in commands)
+    assert not any(str(tmp_path / "simulate_g1.py") in command for command in commands)
+
+
 @pytest.mark.parametrize("entry_name,is_link", (("../outside", False), ("/absolute", False), ("link", True)))
 def test_source_archive_rejects_escaping_paths_and_links(tmp_path, entry_name, is_link):
     archive = tmp_path / "unsafe.tar.gz"

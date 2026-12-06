@@ -1,0 +1,6 @@
+# Optional local simulator; install.py --sim installs base requirements first.
+# MuJoCo 3.2.3 provides Python 3.8-3.12 Linux x86_64 and aarch64 wheels.
+# Keep one engine version across supported Python versions for comparison.
+mujoco==3.2.3
+# Optional simulator gamepad input; --joystick none does not initialize SDL.
+pygame==2.6.1

@@ -1,4 +1,4 @@
-G1 cane V6 / model_20000 独立部署包
+G1 独立部署包：Cane V6 / model_20000 与普通 Velocity
 
 整个 deploy_g1 目录可直接复制到目标电脑使用，也可克隆包含本版本的
 deploy_g1 仓库。本目录即独立仓库根目录，不需要外层 unitree_sdk2_python。
@@ -18,6 +18,13 @@ deploy_g1 仓库。本目录即独立仓库根目录，不需要外层 unitree_s
   config/training_agent.yaml          原训练算法配置副本，供审计
   vendor/                            随包本地 Unitree SDK2 Python 源码
   install.py                         可选一键安装，默认创建本目录 .venv
+  g1_cane_controller.py               Cane V6 独立控制入口
+  g1_velocity_controller.py           普通 Velocity 独立控制入口
+  policy_contract_velocity.json       Velocity 专用观测、PD、步态和模型契约
+  models/g1_velocity.onnx             Velocity 专用模型
+  simulate_cane_g1.py                 Cane 专用 MuJoCo 仿真入口
+  simulate_velocity_g1.py             Velocity 专用 MuJoCo 仿真入口
+  requirements-sim.txt                可选 MuJoCo 与手柄依赖
   TRAINING_CONTRACT.txt               训练观测、缓存、关节、PD 和来源核对报告
 
 直接启动
@@ -71,8 +78,103 @@ Ubuntu 上对应软件包为 build-essential、cmake、python3.8-dev（按实际
 替换为 .venv/bin/python 即可，不需要再次安装或激活环境。
 
 实际控制面向 29DOF、腰部未机械锁死的 G1（mode_machine=5，PR）。模型训练资产
-右腕装有外露长 0.99m 的手杖，默认右臂姿态也为持杖姿态。首次实机验证应在
+Cane 右腕装有外露长 0.99m 的手杖，默认右臂姿态也为持杖姿态；Velocity 使用
+不带拐杖的普通 G1 模型和对应默认姿态。首次实机验证应在
 吊架/可靠支撑下进行。没有在本次配置过程中连接或驱动真实机器人。
+
+两套部署以不同入口启动，分别加载自己的模型和配置；没有 --policy 切换参数。
+  python3 g1_cane_controller.py eth0
+  python3 g1_velocity_controller.py eth0
+实机每次只运行所选的一套控制器。两套复用底层通信/模式/日志实现，运行时
+观测、模型、cache/phase 和默认姿态分别创建，不把一种策略的状态交给另一种。
+
+本地 SDK2 物理仿真
+
+在同一份 Python 部署代码上运行完整链路：50Hz 观测/推理/cache -> 500Hz
+LowCmd(q/Kp/Kd) -> SDK2 DDS -> MuJoCo 物理 -> LowState -> 部署接收进程。
+该模式与 --dry-run 不同：存在真实 DDS 通信和物理反馈，仍只连接本机。
+默认物理积分及模拟电机 PD 为 1000Hz（--physics-dt 0.001），LowState 独立
+以 500Hz 发布（--state-hz 500）；部署侧继续 500Hz 重发目标、50Hz 获取最新
+状态并推理，ONNX 使用 4 个线程。调节物理步长不会改变部署的这两个周期。
+--state-hz 必须整除物理频率；物理/发送/接收/推理的实测频率分别看各自日志。
+
+可选安装（已装部署依赖的 .venv 会复用）：
+  python3 install.py --sim
+已有自选环境时先安装 requirements.txt，再安装 requirements-sim.txt。
+模拟依赖固定为 MuJoCo 3.2.3、pygame 2.6.1，两者在 PyPI 均提供 Python3.8
+及 Linux x86_64/aarch64 预编译包；较新的 MuJoCo 3.2.7 不支持 Python3.8，
+因此没有按 Python 版本切换物理引擎版本。包可安装不等于 ARM 性能已验证。
+普通 python3 install.py 不安装这些模拟依赖，真机运行不需要 MuJoCo。
+
+先开模拟器，再在第二个终端启动对应控制器；两个终端都位于 deploy_g1：
+  python3 simulate_cane_g1.py
+  python3 g1_cane_controller.py --sim
+
+普通 G1 Velocity 使用另一套独立入口：
+  python3 simulate_velocity_g1.py
+  python3 g1_velocity_controller.py --sim
+
+Cane 保留拐杖模型、1164维输入和三份循环状态；Velocity 使用独立98维输入
+（包含步态phase），没有Cane循环cache。两个控制入口固定各自模型类型，
+不能用 --model 将两种策略权重相互替换。每次只运行相匹配的一套模拟器与
+控制器；两套模拟器使用同一本地DDS域，不能同时启动来控制不同模型。
+
+仿真通讯固定使用 lo 和 DDS domain195，不接受真实网卡或domain0。
+--sim 不能同时提供网卡位置参数；真实模式仍执行 MotionSwitcher 接管检查。
+模拟器没有机器人自带运动服务，仅 --sim 路径跳过该检查。
+GUI 需要可用桌面/OpenGL；无桌面测试使用 --headless。
+
+无手柄、自动站立场景示例（仍需两终端）：
+  python3 simulate_cane_g1.py --headless --scenario stand --joystick none --duration 20 --output-dir /tmp/g1_sim_cane_stand
+  python3 g1_cane_controller.py --sim --sim-duration 15
+普通 Velocity 的对应命令：
+  python3 simulate_velocity_g1.py --headless --scenario stand --joystick none --duration 20 --output-dir /tmp/g1_sim_velocity_stand
+  python3 g1_velocity_controller.py --sim --sim-duration 15
+将 stand 改为 walk 可测试预设的低速前进。每次使用新的输出目录，避免混淆
+不同策略或条件的仿真结果。模拟器 --duration 从自身启动后计时，第二个终端
+应及时启动控制器，或增加模拟器时长，保证自动场景有足够运行时间。
+--sim-duration 仅限制模拟控制器的运行时长；--duration 仍是 --dry-run 的时长。
+控制器的完整日志继续写入 logs/，其中记录模拟来源；模拟器物理轨迹与汇总
+写入 --output-dir。模拟数据不应作为真实机器人事故数据标注或上传。
+
+手动仿真使用 Xbox 手柄：LT+方向上依次进入 DEFAULT、POLICY，POLICY 中
+再次按进入阻尼；LT+方向下随时阻尼。左摇杆平移，右摇杆左右转向。
+仿真初始化的虚拟支撑只用于启动/默认姿态过程，行走分析必须区分支撑开启
+和释放后的数据，不能将支撑下的站稳当作策略能够自行站稳。
+默认在识别到 POLICY 的 PD 后 0.3 秒释放支撑；--keep-support 只用于诊断。
+summary.json 分别记录计时/日志健康、支撑释放、无支撑策略时长和跌倒状态；
+自动 stand 至少需要 2 秒、walk 至少需要 8 秒无支撑策略数据才可能通过。
+有跌倒时退出码为 2，计时/日志异常或场景未完成时为 3，不能只凭程序有输出
+或仍在支撑下就判定策略通过。
+
+模型保留训练的关节、惯量、碰撞和对应附件，按关节名映射 SDK 编号。
+模拟电机每个物理步计算一次 PD 后施加力矩，并施加模型力矩限幅；不会把
+已算出的PD力矩再送入位置执行器做第二次PD。通信/反馈延迟和执行器响应
+等可调参数见 simulate_cane_g1.py --help 或 simulate_velocity_g1.py --help；
+它们是显式实验条件，不是实机标定值。
+这能检查同一部署程序的闭环、缓存和目标下发；仍不复现宇树固件内部的
+并联腰/踝传动、电气控制、摩擦和热保护，模拟稳定不能证明实机稳定。
+
+参考官方 SDK2 仿真接口：
+  https://github.com/unitreerobotics/unitree_mujoco
+  https://github.com/unitreerobotics/unitree_mujoco/blob/main/simulate_python/unitree_sdk2py_bridge.py
+当前运行链路使用 SDK2 DDS + MuJoCo，没有引入 unitree_ros2 运行时。
+https://github.com/unitreerobotics/unitree_ros2 提供 ROS 2 消息/通信及控制示例；
+该项目可用于 ROS 2 接入，但本包的 Python 部署和仿真不依赖 ROS 2。
+
+2026-12-06 本机验证（x86_64，Python3.8/3.10）：
+  Cane 与 Velocity 的独立 DDS 站立/行走场景均通过，释放支撑后持续7.6–12.6秒；
+  前进指令序列为0/.13/.4/0 m/s。另测Cane命令/反馈各4ms延迟、5ms电机时间常数，
+  本次也未触发跌倒判据；这些延迟是假设测试条件，尚未对应实机测量。
+  5次场景日志完整，发送499.88–500.02Hz、策略约50Hz、物理实时比例0.9977–0.9996。
+  其中Velocity站立漏过2个发送槽，其余场景为0；不会将设定频率当作实测频率。
+  汇总：validation/mujoco_dds_closed_loop_20261206.json。
+  Python3.8和3.10各225项回归通过，另将目录复制到其他位置运行两种策略验证独立性。
+  缓存逐步检查见validation/cache_lifecycle_audit_20261206.json及worker对应报告。
+  尚未进行真实Xbox、ARM板性能或实机运动测试，实机失控根因仍待现场日志。
+依赖包版本及平台文件：
+  https://pypi.org/project/mujoco/3.2.3/#files
+  https://pypi.org/project/pygame/2.6.1/#files
 
 手柄及模式
 
@@ -89,12 +191,14 @@ Ubuntu 上对应软件包为 build-essential、cmake、python3.8-dev（按实际
          下一次上键从默认姿态流程开始，不能直接恢复旧策略目标或 cache。
   L2+下：任何阶段立即切换阻尼，优先于上键；由 500Hz 发送侧直接处理。
   左摇杆前后：vx；左右：vy；右摇杆左右：骨盆 yaw rate。
-  waist_yaw_target 始终为 0；三个腰电机继续执行模型输出。
+  Cane 的 waist_yaw_target 始终为 0；三个腰电机继续执行模型输出。
+  Velocity 只有 vx/vy/wz 三个指令，没有额外 waist_yaw_target 通道。
   Ctrl+C / SIGTERM：发送 0.5 秒阻尼后退出。
 
 阻尼参数为 Kp=0、Kd=3、dq=0、tau=0（可用 --damping-kd 修改）。阻尼不维持站姿。
 policy 下发送 q=default+scale*action、训练 PD、dq=0、tau=0，由电机端完成 PD。
-训练只对腰 yaw 最终目标裁剪到 ±2.40856rad，其余目标沿用训练行为。
+Cane 训练只对腰 yaw 最终目标裁剪到 ±2.40856rad，其余目标沿用训练行为。
+Velocity 沿用它自己的训练动作处理，没有额外的腰 yaw 裁剪。
 
 调度
 
@@ -142,15 +246,16 @@ LowState 或 policy 结果超过 100ms、worker 故障、NaN/Inf 均切回阻尼
 若频率仍低，请保留包含 work_us/prepare_us/write_us/wake_late_us 的日志，
 对照本机测试结果定位；不要把仅 --dry-run 达到500Hz当作真实DDS验证。
 
-输入命令默认范围 vx/vy 为 ±1m/s，yaw rate 为 ±1.25rad/s；摇杆死区 0.08。
+Cane 输入命令默认范围 vx/vy 为 ±1m/s，yaw rate 为 ±1.25rad/s；Velocity
+默认 vx/vy 为 ±1m/s、yaw rate 为 ±1rad/s。两者摇杆死区均为 0.08。
 可在首次实机调试时使用较低幅值，例如：
   python3 g1_cane_controller.py enp3s0 --max-vx 0.3 --max-vy 0.2 --max-wz 0.3
-训练 simplified_mode 实际开放地形采样 vx=[-0.5,1.0]、vy=[-0.5,0.5]；
+Cane 训练 simplified_mode 实际开放地形采样 vx=[-0.5,1.0]、vy=[-0.5,0.5]；
 默认手柄幅值取配置的总范围，具体分布差异见训练报告。
 
 只读输入诊断
 
-先停止 g1_cane_controller.py，并确认机器人已处于不会行走的状态，再推杆采样。
+先停止正在运行的部署控制器，并确认机器人已处于不会行走的状态，再推杆采样。
 这不是复现跌倒：诊断脚本不接管或停止其他控制器，其他控制器仍可能响应手柄。
 脚本只订阅 rt/lowstate，不创建 LowCmd 发布器、不调用 MotionSwitcher、不发命令、
 不加载模型。可在只有本 deploy_g1 目录的目标机器上运行：
@@ -186,9 +291,10 @@ log_error/log_drop，并记录到摘要，不能把这种日志视为完整采�
   send：每次500Hz发送尝试的目标q/dq/tau/Kp/Kd、完整LowCmd、命令序号、模式、
         epoch/generation、SDK Write是否成功、是否真正尝试Write、准备/发送耗时、
         状态年龄、调度迟到/漏槽。SDK Write成功不等于机器人已收到或执行。
-  policy：每次50Hz控制/推理的完整1164维观测、97维帧、实测状态、手柄指令、
-          上一原始action、本次action、最终q/PD、cache/h/height推理前后全部内容，
-          模式、按钮、时戳、命令序号，以及迟到结果是否被丢弃；另记录cache reset。
+  policy：每次50Hz控制/推理的完整观测、实测状态、手柄指令、上一原始action、
+          本次action、最终q/PD、模式、按钮、时戳、命令序号和迟到结果丢弃标志。
+          Cane 保存1164维观测、97维帧、cache/h/height推理前后全部内容及reset；
+          Velocity 保存98维观测（含phase），没有伪造的Cane循环cache字段。
   event：模式切换、接管原控制器、故障、频率统计和退出过程。
 
 三个生产进程只向有界共享内存缓冲区复制记录；独立日志进程写盘和gzip压缩。
@@ -226,12 +332,12 @@ analysis.json 包含日志完整性、实际记录频率、各关节峰值、观
   无丢失、无未写入，5个分卷可被分析器全部读回。
   validation/flight_recording_python38.json：Python3.8的8秒真实ONNX dry-run
   日志完整；模拟发送正确标为simulated，不计入实际SDK Write成功次数。
-  当前180项回归在Python3.8/3.10均通过。ARM和实机闭环仍需查看实际日志。
+  此前日志版本的180项回归在Python3.8/3.10均通过。ARM和实机闭环仍需查看实际日志。
 可在目标电脑离线测量开启日志后的频率（固定lo/domain194，不连接机器人）：
   python3 -E benchmark_transport.py --duration 9 --log-dir /tmp/g1_log_benchmark
 每次请使用新的测试目录；日志初始化失败会在接管机器人前停止启动。
 
-缓存保留和提取
+Cane 缓存保留和提取
 
 连续 policy 步把 cache_out、h_out、height_out 分别回传给下一步三个状态输入。
 退出/重入 policy 清空三组状态和 last_action；首次观测复制填满 12 帧历史。
@@ -245,6 +351,11 @@ npz 包含 cache[1,90,55]、h_in[1,1,350]、height_in[1,160]、
 observation_history[12,97]、previous_action[29]、epoch、policy_steps 和模型 SHA256。
 使用 np.load(path, allow_pickle=False) 读取。文件为诊断用途，不把旧 cache 恢复
 到重启后的真实机器人，因为机器人状态与时间已变化。
+
+Velocity 的 --cache-dir 保存的是诊断快照：当前98维观测、previous_action、
+policy_steps、epoch、模型SHA和 recurrent_state_present=False；该策略没有
+cache/h/height，也不拼接12帧历史。其步态计数每个50Hz策略步递增，进入新
+POLICY时清零；摇杆回中时不重置步数，phase是否置零按训练的指令阈值计算。
 
 检查与复现（在 deploy_g1 目录）
 

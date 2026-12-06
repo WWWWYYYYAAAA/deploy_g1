@@ -1,0 +1,116 @@
+{
+  "result": "PASS",
+  "scope": "Offline actual-ONNX worker lifecycle audit; no DDS or robot connection.",
+  "physical_robot_connected": false,
+  "DDS_initialized": false,
+  "actual_onnx_model": "models/policy_model_20000.onnx",
+  "model_sha256": "6b4c83afdf290674c9bca6a6057923c86523aa525d3d805d3883e6776eecfa75",
+  "source_sha256": {
+    "cane_policy.py": "ce080a2fd4d5f5b751b830401b5ad095e98c5ca59406d10c17049f2b1beceb8d",
+    "control_runtime.py": "be705a1b7ab87f5d07270ff8148820ae89eb21d90142c9d8200d0eb47d09b53f",
+    "g1_cane_controller.py": "162237d3503fefa97f0ea0d2cc24172e1909107dd52c2244fab5d1d1989812ad",
+    "policy_log.py": "26565a554822ad46d274d89a20abfeac1c59dab17ded1c8bdb74cf75ffc46eb6"
+  },
+  "scenarios": [
+    {
+      "scenario": "normal_exit_reentry",
+      "control_steps": 15,
+      "actual_policy_calls": 5,
+      "history_appends": 5,
+      "warmup_calls": 1,
+      "saved_snapshot_count": 2,
+      "episodes_starting_with_cleared_memory": 2,
+      "discarded_completed_inferences": 0,
+      "result": "PASS"
+    },
+    {
+      "scenario": "reused_state",
+      "control_steps": 15,
+      "actual_policy_calls": 5,
+      "history_appends": 5,
+      "warmup_calls": 1,
+      "saved_snapshot_count": 2,
+      "episodes_starting_with_cleared_memory": 2,
+      "discarded_completed_inferences": 0,
+      "reused_state_case": {
+        "same_received_time": 10.1,
+        "state_age_ms": 19.999999999999574,
+        "policy_steps_before": 2,
+        "policy_steps_after": 3,
+        "interpretation": "A fresh-enough cached measurement is resampled once each 50Hz control tick, not gated on LowState sequence."
+      },
+      "result": "PASS"
+    },
+    {
+      "scenario": "state_stall_to_watchdog",
+      "control_steps": 20,
+      "actual_policy_calls": 9,
+      "history_appends": 9,
+      "warmup_calls": 1,
+      "saved_snapshot_count": 2,
+      "episodes_starting_with_cleared_memory": 2,
+      "discarded_completed_inferences": 0,
+      "stale_state_watchdog": {
+        "last_received_s": 10.1,
+        "first_damping_control_index": 11,
+        "age_ms_at_damping": 120.0,
+        "no_inference_while_stale": true
+      },
+      "result": "PASS"
+    },
+    {
+      "scenario": "emergency_during_inference",
+      "control_steps": 15,
+      "actual_policy_calls": 5,
+      "history_appends": 5,
+      "warmup_calls": 1,
+      "saved_snapshot_count": 2,
+      "episodes_starting_with_cleared_memory": 2,
+      "discarded_completed_inferences": 1,
+      "result": "PASS"
+    }
+  ],
+  "trace_npz": "g1_frequency_results/worker_cache_lifecycle_trace_20261206.npz",
+  "notes": [
+    "One history/cache advancement per completed policy call; double core.tick does not push twice.",
+    "Same received measurement can be reused until state timeout; memory still advances at control frequency.",
+    "Exit snapshot includes most recent completed inference, even when sender emergency discarded its target. Flight log marks discarded; snapshot is diagnostic only.",
+    "Saved snapshot/history/log before/after arrays remain independent of later resets."
+  ],
+  "script_sha256": "546ca97aa3f7a67e8316441bdbad86a3dff3f3543da53c022ba2c5f7a24c8218",
+  "date": "2026-12-06",
+  "artifact_kind": "offline_synthetic_validation_evidence",
+  "physical_dynamics_simulated": false,
+  "audit_script": "g1_frequency_results/worker_cache_lifecycle_audit_20261206.py",
+  "trace_npz_sha256": "8343a1ab7465888fbad4bc00e57fcf19a53c803651590b0cd257f3fdec34f780",
+  "trace_included_in_deployment_repository": false,
+  "snapshot_keys": [
+    "cache",
+    "epoch",
+    "h_in",
+    "height_in",
+    "model_path",
+    "model_sha256",
+    "observation_history",
+    "policy_steps",
+    "previous_action"
+  ],
+  "post_velocity_integration_review": {
+    "date": "2026-12-06",
+    "result": "PASS",
+    "method": "Independent control_runtime.py diff review against fa35a2a and actual ONNX control_worker lifecycle rerun with synthetic states and deterministic clock.",
+    "DDS_initialized": false,
+    "physical_robot_connected": false,
+    "cane_path": "Unchanged: 1164D input, 12-frame history, CanePolicy, cache/h/height before and after logs. Velocity-only branches use 98D input and no recurrent state.",
+    "unchanged_lifecycle": [
+      "save before reset",
+      "history append once per inference",
+      "previous raw action update",
+      "entry and exit reset",
+      "emergency inference discard"
+    ],
+    "actual_policy_calls": 24,
+    "history_appends": 24,
+    "saved_snapshots_validated": 8
+  }
+}

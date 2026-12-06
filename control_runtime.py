@@ -169,6 +169,7 @@ def control_worker(commands, states, contract, init_seconds, damping_kd, limits,
     previous_action = np.zeros(29, dtype=np.float32)
     model_count = 0
     log_error_reported = False
+    velocity_profile = contract.get("policy_type") == "g1_velocity"
 
     def emit(kind, metadata, arrays=None, timestamp=None):
         """Only encode/copy into the recorder ring; never write or compress here."""
@@ -197,6 +198,10 @@ def control_worker(commands, states, contract, init_seconds, damping_kd, limits,
                 "gyro": state.gyro, "axes": np.asarray(state.axes), "command": command}
 
     def memory_arrays(suffix):
+        if velocity_profile:
+            # The velocity actor is feed-forward. Do not invent recurrent
+            # tensors or reuse the cane model's 12-frame/cache state.
+            return {}
         return {"cache_" + suffix: policy.cache.copy(),
                 "h_" + suffix: policy.h_in.copy(),
                 "height_" + suffix: policy.height_in.copy()}
@@ -226,8 +231,15 @@ def control_worker(commands, states, contract, init_seconds, damping_kd, limits,
         from cane_policy import CanePolicy, ObservationHistory, compose_observation, projected_gravity_wxyz
 
         core = ControlCore(contract, init_seconds=init_seconds, damping_kd=damping_kd)
-        policy, history = CanePolicy(model_path), ObservationHistory()
-        policy.infer(np.zeros((1, 1164), dtype=np.float32))
+        if velocity_profile:
+            from velocity_policy import VelocityPolicy, SingleObservation
+            from velocity_policy import compose_observation as compose_velocity_observation
+            policy, history = VelocityPolicy(model_path), SingleObservation()
+            observation_dim = 98
+        else:
+            policy, history = CanePolicy(model_path), ObservationHistory()
+            observation_dim = 1164
+        policy.infer(np.zeros((1, observation_dim), dtype=np.float32))
         policy.reset()
         emit("policy_reset", {"old_epoch": None, "epoch": -1, "was_active": False,
                               "reason": "startup_after_warmup", "model_count": 0,
@@ -258,11 +270,18 @@ def control_worker(commands, states, contract, init_seconds, damping_kd, limits,
                             reset_policy(core.epoch)
                             previous_result = None
                         started = time.monotonic()
-                        frame = compose_observation(
-                            state.gyro, projected_gravity_wxyz(state.quaternion),
-                            command, state.q, state.dq,
-                            previous_action, core.default,
-                        )
+                        if velocity_profile:
+                            frame = compose_velocity_observation(
+                                state.gyro, projected_gravity_wxyz(state.quaternion),
+                                command[:3], state.q, state.dq, previous_action, core.default,
+                                step=policy.steps, period=contract["phase"]["period"],
+                            )
+                        else:
+                            frame = compose_observation(
+                                state.gyro, projected_gravity_wxyz(state.quaternion),
+                                command, state.q, state.dq,
+                                previous_action, core.default,
+                            )
                         observation = history.append(frame)
                         if log_client is not None:
                             step_arrays = state_arrays(state, command)

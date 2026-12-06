@@ -1,0 +1,85 @@
+{
+  "date": "2026-12-06",
+  "reports": [
+    {
+      "python": "3.10.12",
+      "architecture": "x86_64",
+      "mujoco": "3.2.3",
+      "DDS_initialized": false,
+      "physical_robot_connected": false,
+      "simulation_steps": 0,
+      "models": [
+        {
+          "profile": "cane",
+          "model_sha256": "939a04317fea5e6174a96132f2f28d12a4649a0fec3a5a7b16d70116a991c3a2",
+          "load": true,
+          "joint_mapping": true,
+          "default_pose": true,
+          "unit_torque_no_duplicate_PD": true,
+          "effort_saturation": true,
+          "finite_sensors": true,
+          "pelvis_quat": true,
+          "startup_support_default_inactive": true,
+          "startup_support_world_to_pelvis_pose": true,
+          "startup_support_release": true,
+          "total_mass_kg": 33.23058738444444
+        },
+        {
+          "profile": "velocity",
+          "model_sha256": "efb8e5419a192ee35b406d70c20354090bcc433c6ce2987cd1e876bfc20a372a",
+          "load": true,
+          "joint_mapping": true,
+          "default_pose": true,
+          "unit_torque_no_duplicate_PD": true,
+          "effort_saturation": true,
+          "finite_sensors": true,
+          "pelvis_quat": true,
+          "startup_support_default_inactive": true,
+          "startup_support_world_to_pelvis_pose": true,
+          "startup_support_release": true,
+          "total_mass_kg": 33.341142000000005
+        }
+      ]
+    },
+    {
+      "python": "3.8.20",
+      "architecture": "x86_64",
+      "mujoco": "3.2.3",
+      "DDS_initialized": false,
+      "physical_robot_connected": false,
+      "simulation_steps": 0,
+      "models": [
+        {
+          "profile": "cane",
+          "model_sha256": "939a04317fea5e6174a96132f2f28d12a4649a0fec3a5a7b16d70116a991c3a2",
+          "load": true,
+          "joint_mapping": true,
+          "default_pose": true,
+          "unit_torque_no_duplicate_PD": true,
+          "effort_saturation": true,
+          "finite_sensors": true,
+          "pelvis_quat": true,
+          "startup_support_default_inactive": true,
+          "startup_support_world_to_pelvis_pose": true,
+          "startup_support_release": true,
+          "total_mass_kg": 33.23058738444444
+        },
+        {
+          "profile": "velocity",
+          "model_sha256": "efb8e5419a192ee35b406d70c20354090bcc433c6ce2987cd1e876bfc20a372a",
+          "load": true,
+          "joint_mapping": true,
+          "default_pose": true,
+          "unit_torque_no_duplicate_PD": true,
+          "effort_saturation": true,
+          "finite_sensors": true,
+          "pelvis_quat": true,
+          "startup_support_default_inactive": true,
+          "startup_support_world_to_pelvis_pose": true,
+          "startup_support_release": true,
+          "total_mass_kg": 33.341142000000005
+        }
+      ]
+    }
+  ]
+}

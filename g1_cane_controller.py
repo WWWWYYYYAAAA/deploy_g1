@@ -37,6 +37,24 @@ MODEL = HERE / "models" / "policy_model_20000.onnx"
 sys.path.insert(0, str(HERE / "vendor" / "unitree_sdk2_python"))
 L2, UP, DOWN = 1 << 5, 1 << 12, 1 << 14
 SEND_DT, POLICY_DT = .002, .02
+SIM_DOMAIN = 195
+
+
+def connection_settings(interface, *, simulation=False, dry_run=False):
+    """Keep the explicit simulator path confined to local DDS domain 195."""
+    if simulation:
+        if interface is not None or dry_run:
+            raise ValueError("--sim cannot be combined with an interface or --dry-run")
+        return "lo", SIM_DOMAIN
+    if dry_run:
+        if interface is not None:
+            raise ValueError("A network interface cannot be combined with --dry-run")
+        return None, None
+    if interface is None:
+        raise ValueError("Provide the network interface, or select --sim / --dry-run")
+    if not interface.strip():
+        raise ValueError("The network interface name must not be empty")
+    return interface, 0
 
 
 class Mode(IntEnum):
@@ -116,7 +134,9 @@ class ControlCore:
         self.kp = np.array(contract["stiffness"], dtype=np.float32)
         self.kd = np.array(contract["damping"], dtype=np.float32)
         self.scale = np.array(contract["action_scale"], dtype=np.float32)
-        self.waist_limits = np.array(contract["joint_position_limits"][12]) * .92
+        waist_fraction = contract.get("action", {}).get("waist_yaw_target_limit_fraction", .92)
+        self.waist_limits = (np.array(contract["joint_position_limits"][12]) * waist_fraction
+                             if waist_fraction is not None else None)
         self.init_seconds, self.damping_kd = init_seconds, damping_kd
         self.state_timeout, self.policy_timeout = state_timeout, policy_timeout
         self.mode, self.epoch = Mode.DAMPING, 0
@@ -180,8 +200,9 @@ class ControlCore:
                 self.damping("no first policy output")
             elif valid:
                 target = self.default + result.actions * self.scale
-                # This is the ONLY target clamp in the training action term.
-                target[12] = np.clip(target[12], *self.waist_limits)
+                # Each profile retains its own training action semantics.
+                if self.waist_limits is not None:
+                    target[12] = np.clip(target[12], *self.waist_limits)
                 if np.isfinite(target).all():
                     return target, self.kp, self.kd
                 self.damping("nonfinite position target")
@@ -502,7 +523,8 @@ def log_metadata(args, contract, model_sha256):
     dirty = git("status", "--porcelain", "--untracked-files=no")
     from raw_sdk_log import PACKET_SCHEMAS
     files = ("g1_cane_controller.py", "control_runtime.py", "cane_policy.py",
-             "command_transport.py", "flight_recorder.py", "policy_log.py", "runtime_log.py")
+             "command_transport.py", "flight_recorder.py", "policy_log.py", "runtime_log.py",
+             "velocity_policy.py", "g1_velocity_controller.py", "raw_sdk_log.py")
     return {
         "git_commit": revision.decode().strip() if revision else None,
         "git_tracked_files_dirty": bool(dirty) if dirty is not None else None,
@@ -516,16 +538,23 @@ def log_metadata(args, contract, model_sha256):
         "send_hz": 1. / SEND_DT, "policy_hz": 1. / POLICY_DT,
         "runtime_log_schema": RUNTIME_LOG_SCHEMA, "sdk_packet_schemas": PACKET_SCHEMAS,
         "scope": "All received LowState fields, each SDK Write attempt, each control/policy step and recurrent states. No camera/audio/network-pcap capture.",
-        "simulated": args.dry_run,
+        "simulated": args.dry_run or args.sim,
+        "backend": "mujoco_dds" if args.sim else "dry_run" if args.dry_run else "robot_dds",
+        "policy_profile": args.policy,
+        "dds_domain": SIM_DOMAIN if args.sim else 0 if args.interface else None,
     }
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+def main(policy_profile="cane"):
+    if policy_profile not in ("cane", "velocity"):
+        raise ValueError("Unknown deployment entry point")
+    parser = argparse.ArgumentParser(description="G1 %s: independent 500 Hz position commands and 50 Hz policy" % policy_profile)
     parser.add_argument("interface", nargs="?", help="G1 network interface, e.g. enp3s0; enables real DDS control")
     parser.add_argument("--dry-run", action="store_true", help="No DDS; synthetic state with the real ONNX worker")
-    parser.add_argument("--model", type=Path, default=MODEL)
-    parser.add_argument("--contract", type=Path, default=HERE / "policy_contract.json")
+    parser.add_argument("--sim", action="store_true", help="MuJoCo DDS only: fixed lo/domain195, no robot MotionSwitcher")
+    parser.add_argument("--sim-duration", type=float, default=0., help="Stop simulation control after N seconds; 0 waits for Ctrl+C")
+    parser.add_argument("--model", type=Path)
+    parser.add_argument("--contract", type=Path)
     parser.add_argument("--duration", type=float, default=7., help="Dry-run duration in seconds")
     parser.add_argument("--init-seconds", type=float, default=3.)
     parser.add_argument("--damping-kd", type=float, default=3.)
@@ -535,21 +564,32 @@ def main():
     parser.add_argument("--no-log", action="store_true", help="Explicitly disable diagnostic recording")
     parser.add_argument("--max-vx", type=float, default=1.)
     parser.add_argument("--max-vy", type=float, default=1.)
-    parser.add_argument("--max-wz", type=float, default=1.25)
+    parser.add_argument("--max-wz", type=float)
     args = parser.parse_args()
-    if args.interface is None and not args.dry_run:
-        parser.error("Provide the network interface after the script name (e.g. enp3s0), or use --dry-run")
-    if args.interface is not None and args.dry_run:
-        parser.error("A network interface cannot be combined with --dry-run")
-    if args.interface is not None and not args.interface.strip():
-        parser.error("The network interface name must not be empty")
+    args.policy = policy_profile
+    try:
+        interface, domain = connection_settings(args.interface, simulation=args.sim, dry_run=args.dry_run)
+    except ValueError as error:
+        parser.error(str(error))
+    if not np.isfinite(args.sim_duration) or args.sim_duration < 0 or (args.sim_duration and not args.sim):
+        parser.error("--sim-duration must be nonnegative and is only available with --sim")
+    velocity = args.policy == "velocity"
+    if args.model is None:
+        args.model = HERE / "models" / "g1_velocity.onnx" if velocity else MODEL
+    if args.contract is None:
+        args.contract = HERE / ("policy_contract_velocity.json" if velocity else "policy_contract.json")
+    if args.max_wz is None:
+        args.max_wz = 1. if velocity else 1.25
     for value in (args.duration, args.init_seconds, args.damping_kd):
         if not np.isfinite(value) or value <= 0:
             parser.error("Duration, initialization time and damping gain must be positive finite values")
     limits = (args.max_vx, args.max_vy, args.max_wz)
-    if any(not np.isfinite(v) or v < 0 or v > cap for v, cap in zip(limits, (1., 1., 1.25))):
-        parser.error("Command limits must be within training ranges: vx/vy <= 1, wz <= 1.25")
+    if any(not np.isfinite(v) or v < 0 or v > cap for v, cap in zip(limits, (1., 1., 1. if velocity else 1.25))):
+        parser.error("Command limits exceed this profile's symmetric training ranges")
     contract = load_contract(args.contract)
+    expected_type = "g1_velocity" if velocity else "cane_v6"
+    if contract.get("policy_type", "cane_v6") != expected_type:
+        parser.error("Deployment entry point and contract policy_type do not match")
     if not args.model.is_file():
         parser.error(f"Model not found: {args.model}")
     digest = hashlib.sha256(args.model.read_bytes()).hexdigest()
@@ -585,8 +625,8 @@ def main():
             log_clients = recorder.start()
             send_log = log_clients["send"]
             log_event("[Log] 完整日志目录：%s" % run_directory)
-        if args.interface:
-            robot = RobotDDS(args.interface, log_client=log_clients.get("state"))
+        if interface:
+            robot = RobotDDS(interface, domain=domain, log_client=log_clients.get("state"))
             states = robot.receiver
         else:
             states = SharedRobotState(context)
@@ -620,7 +660,13 @@ def main():
                 raise RuntimeError(f"No valid PR G1-29 LowState in 10 s (rejected={robot.bad_states})")
             if stopping:
                 return
-            robot.release_motion(log=log_event)
+            if args.sim:
+                # Only reachable through fixed loopback/domain195. Hardware
+                # startup still requires successful MotionSwitcher release.
+                robot.released = True
+                log_event("[Simulation] lo/domain195；使用模拟LowState，未调用实机运动控制服务。")
+            else:
+                robot.release_motion(log=log_event)
         commands.enabled.set()
         log_event("Ready: DAMPING. L2+Up -> DEFAULT (3x PD); release + L2+Up -> POLICY; in POLICY, release + L2+Up -> DAMPING; L2+Down -> DAMPING anytime.")
         start = time.monotonic()
@@ -635,6 +681,8 @@ def main():
         while not stopping:
             loop_started = time.monotonic()
             elapsed = loop_started - start
+            if args.sim and args.sim_duration and elapsed >= args.sim_duration:
+                break
             if args.dry_run:
                 if elapsed >= args.duration:
                     break

@@ -1,0 +1,52 @@
+{
+  "date": "2026-12-06",
+  "scope": "Standalone directory copied without venv or training project, launched from unrelated cwd; synthetic state only, no DDS or robot",
+  "physical_robot_connected": false,
+  "source_sha256": {
+    "g1_cane_controller.py": "f7ff221d0162805b4501e49987c4dad268d6bbae688ae3e389d072c04ddaf50d",
+    "g1_velocity_controller.py": "eab948e0e1734813e29f2827fc35b4e4eab6ed12dd1fae792f73cce4d505e1ed",
+    "control_runtime.py": "be705a1b7ab87f5d07270ff8148820ae89eb21d90142c9d8200d0eb47d09b53f",
+    "velocity_policy.py": "295ef335e1dd1d68c1b105bc117a796c1359cc7f2f056b0691d1a33872d5a31d",
+    "sim_physics.py": "187a75d6afb50ffdea5bf6b47871ea896f6bdcd12867509a2f37bc7c2b0c0d98",
+    "simulate_g1.py": "677cbd9d6f594244cc66d70d1be62fd00968c1ac2f1929684bcf56e4497ff39c",
+    "install.py": "6248b7093be9d9f78b8e81453d10debf7593da288d2e9e78e72bd1c48c75ae0d"
+  },
+  "standalone_checks": [
+    {
+      "entry": "g1_cane_controller.py",
+      "exit": 0,
+      "policy_entered": true,
+      "output_tail": [
+        "mode=POLICY | \u53d1\u9001\u5faa\u73af=500.0 Hz | \u63a8\u7406\u5faa\u73af=50.0 Hz | \u6a21\u578b\u8c03\u7528=50.0 Hz | infer_ms=0.510 | missed_send_slots=0 | state_age_ms=0.0 | \u63a5\u6536=500.0 Hz | work_us=16.1/79.9 | prepare_us=0.0/0.0 | write_us=0.0/0.0 | wake_late_us=53.1/71.8 | log_drop=0 | log_error=none",
+        "mode=DAMPING: L2+Down",
+        "Stopped: send iterations=4000, missed slots=0"
+      ]
+    },
+    {
+      "entry": "g1_velocity_controller.py",
+      "exit": 0,
+      "policy_entered": true,
+      "output_tail": [
+        "mode=POLICY | \u53d1\u9001\u5faa\u73af=500.0 Hz | \u63a8\u7406\u5faa\u73af=49.9 Hz | \u6a21\u578b\u8c03\u7528=49.9 Hz | infer_ms=0.078 | missed_send_slots=2 | state_age_ms=0.0 | \u63a5\u6536=500.0 Hz | work_us=15.7/83.0 | prepare_us=0.0/0.0 | write_us=0.0/0.0 | wake_late_us=54.0/67.8 | log_drop=0 | log_error=none",
+        "mode=DAMPING: L2+Down",
+        "Stopped: send iterations=3998, missed slots=2"
+      ]
+    }
+  ],
+  "regression": [
+    {
+      "python": "3.10.12",
+      "architecture": "x86_64",
+      "passed": 225,
+      "failed": 0
+    },
+    {
+      "python": "3.8.20",
+      "architecture": "x86_64",
+      "passed": 225,
+      "failed": 0
+    }
+  ],
+  "arm_hardware_tested": false,
+  "physical_xbox_tested": false
+}

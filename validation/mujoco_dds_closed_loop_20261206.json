@@ -1,0 +1,1337 @@
+{
+  "date": "2026-12-06",
+  "physical_robot_connected": false,
+  "simulated": true,
+  "interface": "lo",
+  "domain": 195,
+  "scope": "Actual SDK2 DDS, real ONNX inference, nominal MuJoCo physics. No physical Xbox was connected; automatic joystick sequence.",
+  "source_sha256": {
+    "g1_cane_controller.py": "f7ff221d0162805b4501e49987c4dad268d6bbae688ae3e389d072c04ddaf50d",
+    "g1_velocity_controller.py": "eab948e0e1734813e29f2827fc35b4e4eab6ed12dd1fae792f73cce4d505e1ed",
+    "control_runtime.py": "be705a1b7ab87f5d07270ff8148820ae89eb21d90142c9d8200d0eb47d09b53f",
+    "cane_policy.py": "ce080a2fd4d5f5b751b830401b5ad095e98c5ca59406d10c17049f2b1beceb8d",
+    "velocity_policy.py": "295ef335e1dd1d68c1b105bc117a796c1359cc7f2f056b0691d1a33872d5a31d",
+    "simulate_g1.py": "677cbd9d6f594244cc66d70d1be62fd00968c1ac2f1929684bcf56e4497ff39c",
+    "sim_physics.py": "187a75d6afb50ffdea5bf6b47871ea896f6bdcd12867509a2f37bc7c2b0c0d98",
+    "policy_contract.json": "b4fe837b33ec01075b7bd8a61bfd09ef3a42ab8640d694fa55e5d20c5717812f",
+    "policy_contract_velocity.json": "aa99d5b8ddc4edd15d966a8f089a320dc42f0a0a7e08978f4cf12d97d730a593",
+    "sim_assets/g1_cane.xml": "939a04317fea5e6174a96132f2f28d12a4649a0fec3a5a7b16d70116a991c3a2",
+    "sim_assets/g1_velocity.xml": "efb8e5419a192ee35b406d70c20354090bcc433c6ce2987cd1e876bfc20a372a"
+  },
+  "cases": [
+    {
+      "case": "cane_stand_py38_v3",
+      "profile": "cane",
+      "scenario": "stand",
+      "simulator_exit": 0,
+      "controller_exit": 0,
+      "conditions": {
+        "headless": true,
+        "scenario": "stand",
+        "joystick": "none",
+        "joystick_device": 0,
+        "xbox_layout": "linux",
+        "duration": 27.0,
+        "physics_dt": 0.001,
+        "state_hz": 500.0,
+        "initial_foot_clearance": 0.002,
+        "command_delay_ms": 0.0,
+        "state_delay_ms": 0.0,
+        "motor_tau_ms": 0.0,
+        "effort_scale": 1.0,
+        "extra_joint_damping": 0.0,
+        "extra_joint_friction": 0.0,
+        "command_timeout_ms": 100.0,
+        "support_release_delay": 0.3,
+        "keep_support": false,
+        "policy": "cane"
+      },
+      "simulation_python": "3.8.20 (default, Oct  2 2024, 16:34:12) \n[Clang 18.1.8 ]",
+      "plant": {
+        "simulated": true,
+        "physical_robot_connected": false,
+        "error": null,
+        "cleanup_errors": [],
+        "recording_healthy": true,
+        "timing_healthy": true,
+        "scenario_passed": true,
+        "elapsed_seconds": 13.81449590199918,
+        "simulation_seconds": 13.799999999997791,
+        "real_time_factor": 0.9989506745592294,
+        "physics_steps": 13800,
+        "physics_hz": 998.9506745593893,
+        "published_states": 6900,
+        "received_commands": 6250,
+        "rejected_commands": 0,
+        "last_rejection": null,
+        "command_queue_overflows": 0,
+        "command_delay_drops": 0,
+        "state_delay_drops": 0,
+        "missed_physics_slots": 15,
+        "watchdog_steps": 117,
+        "watchdog_after_policy_steps": 117,
+        "watchdog_policy_command_steps": 0,
+        "watchdog_steps_by_command_mode": {
+          "DAMPING": 117
+        },
+        "late_command_mode": "DAMPING",
+        "last_command_mode": "DAMPING",
+        "policy_detected": true,
+        "support_released": true,
+        "support_active_at_exit": false,
+        "unassisted_steps": 8342,
+        "unassisted_policy_steps": 7627,
+        "unassisted_policy_seconds": 7.627,
+        "fall_detected": false,
+        "fall_wall_elapsed": null,
+        "policy_minimum_root_z": 0.7831757324156806,
+        "policy_maximum_tilt_degrees": 2.0793647488217157,
+        "policy_maximum_waist_tracking_error_rad": 0.20561360875626447,
+        "trace_records": 13800,
+        "trace_dropped": 0,
+        "trace_error": null,
+        "interpretation": "Only unsupported POLICY samples assess this simulated run; finite passing motion does not establish real-robot safety or stability."
+      },
+      "controller": {
+        "integrity": {
+          "complete": true,
+          "issue_count": 0,
+          "issues": [],
+          "issues_omitted": 0,
+          "source_records_read": {
+            "send": 6269,
+            "state": 6348,
+            "policy": 606
+          },
+          "sequence_gaps": {
+            "send": 0,
+            "state": 0,
+            "policy": 0
+          },
+          "sequence_order_errors": {},
+          "recorder_sources": {
+            "send": {
+              "attempted": 6269,
+              "emitted": 6269,
+              "dropped": 0,
+              "full_drops": 0,
+              "lock_drops": 0,
+              "invalid_drops": 0,
+              "closed_drops": 0,
+              "failed_drops": 0,
+              "error_count": 0,
+              "written": 6269,
+              "last_error": null,
+              "queued": 0,
+              "unwritten": 0,
+              "sequence_gaps": 0
+            },
+            "state": {
+              "attempted": 6348,
+              "emitted": 6348,
+              "dropped": 0,
+              "full_drops": 0,
+              "lock_drops": 0,
+              "invalid_drops": 0,
+              "closed_drops": 0,
+              "failed_drops": 0,
+              "error_count": 0,
+              "written": 6348,
+              "last_error": null,
+              "queued": 0,
+              "unwritten": 0,
+              "sequence_gaps": 0
+            },
+            "policy": {
+              "attempted": 606,
+              "emitted": 606,
+              "dropped": 0,
+              "full_drops": 0,
+              "lock_drops": 0,
+              "invalid_drops": 0,
+              "closed_drops": 0,
+              "failed_drops": 0,
+              "error_count": 0,
+              "written": 606,
+              "last_error": null,
+              "queued": 0,
+              "unwritten": 0,
+              "sequence_gaps": 0
+            }
+          }
+        },
+        "provenance": {
+          "git_commit": "fa35a2a06844780b8b0e045083c649f219ffa5e7",
+          "git_tracked_files_dirty": true,
+          "model_sha256": "6b4c83afdf290674c9bca6a6057923c86523aa525d3d805d3883e6776eecfa75",
+          "python": "3.8.20 (default, Oct  2 2024, 16:34:12) \n[Clang 18.1.8 ]",
+          "architecture": "x86_64",
+          "simulated": true,
+          "backend": "mujoco_dds",
+          "policy_profile": "cane",
+          "dds_domain": 195
+        },
+        "counts_by_kind": {
+          "event": 8,
+          "state": 6348,
+          "policy_reset": 5,
+          "send": 6250,
+          "control_step": 202,
+          "rates": 11,
+          "policy_step": 398,
+          "control_stopped": 1
+        },
+        "rates": {
+          "received_state_records": {
+            "count": 6348,
+            "first_monotonic_s": 14073.780385352,
+            "last_monotonic_s": 14086.489183975,
+            "span_seconds": 12.708798622999893,
+            "hz": 499.4177804118671,
+            "interval_seconds": {
+              "count": 6347,
+              "nonfinite": 0,
+              "min": 0.0013753860002907459,
+              "max": 0.0030428200007008854,
+              "mean": 0.002002331593351173
+            },
+            "nonpositive_intervals": 0
+          },
+          "accepted_state_records": {
+            "count": 6348,
+            "first_monotonic_s": 14073.780385352,
+            "last_monotonic_s": 14086.489183975,
+            "span_seconds": 12.708798622999893,
+            "hz": 499.4177804118671,
+            "interval_seconds": {
+              "count": 6347,
+              "nonfinite": 0,
+              "min": 0.0013753860002907459,
+              "max": 0.0030428200007008854,
+              "mean": 0.002002331593351173
+            },
+            "nonpositive_intervals": 0
+          },
+          "successful_sdk_writes": {
+            "count": 6250,
+            "first_monotonic_s": 14073.975764886,
+            "last_monotonic_s": 14086.473428909,
+            "span_seconds": 12.497664022999743,
+            "hz": 500.01344159195025,
+            "interval_seconds": {
+              "count": 6249,
+              "nonfinite": 0,
+              "min": 0.0014885630007483996,
+              "max": 0.002520213000025251,
+              "mean": 0.0019999462350775714
+            },
+            "nonpositive_intervals": 0
+          },
+          "control_outputs": {
+            "count": 600,
+            "first_monotonic_s": 14073.995231059,
+            "last_monotonic_s": 14085.975746214,
+            "span_seconds": 11.98051515500083,
+            "hz": 49.997850029843605,
+            "interval_seconds": {
+              "count": 599,
+              "nonfinite": 0,
+              "min": 0.019367423999938183,
+              "max": 0.02100079400042887,
+              "mean": 0.020000860025043123
+            },
+            "nonpositive_intervals": 0
+          },
+          "completed_model_calls": {
+            "count": 398,
+            "first_monotonic_s": 14078.036045121,
+            "last_monotonic_s": 14085.975690467,
+            "span_seconds": 7.939645345999452,
+            "hz": 50.002233437295324,
+            "interval_seconds": {
+              "count": 397,
+              "nonfinite": 0,
+              "min": 0.019397059999391786,
+              "max": 0.020668228000431554,
+              "mean": 0.019999106664986024
+            },
+            "nonpositive_intervals": 0
+          }
+        },
+        "policy_active_hz": 50.00051412996946,
+        "failed_sdk_write_records": 0,
+        "command_preparation_failures": 0,
+        "discarded_policy_results": 1,
+        "maximum_reported_missed_send_slots": 0,
+        "command_and_peaks": {
+          "first_nonzero_command_monotonic_s": null,
+          "command_changes": 0,
+          "maximum_dq": {
+            "value_rad_per_s": 5.0751423835754395,
+            "monotonic_s": 14086.395150759,
+            "source": "state",
+            "seconds_from_first_nonzero_command": null
+          },
+          "maximum_tilt": {
+            "value_degrees": 29.422684725016005,
+            "monotonic_s": 14086.489183975,
+            "source": "state",
+            "seconds_from_first_nonzero_command": null
+          }
+        }
+      }
+    },
+    {
+      "case": "cane_walk_v3",
+      "profile": "cane",
+      "scenario": "walk",
+      "simulator_exit": 0,
+      "controller_exit": 0,
+      "conditions": {
+        "headless": true,
+        "scenario": "walk",
+        "joystick": "none",
+        "joystick_device": 0,
+        "xbox_layout": "linux",
+        "duration": 32.0,
+        "physics_dt": 0.001,
+        "state_hz": 500.0,
+        "initial_foot_clearance": 0.002,
+        "command_delay_ms": 0.0,
+        "state_delay_ms": 0.0,
+        "motor_tau_ms": 0.0,
+        "effort_scale": 1.0,
+        "extra_joint_damping": 0.0,
+        "extra_joint_friction": 0.0,
+        "command_timeout_ms": 100.0,
+        "support_release_delay": 0.3,
+        "keep_support": false,
+        "policy": "cane"
+      },
+      "simulation_python": "3.10.12 (main, Aug 31 2026, 10:18:17) [GCC 11.4.0]",
+      "plant": {
+        "simulated": true,
+        "physical_robot_connected": false,
+        "error": null,
+        "cleanup_errors": [],
+        "recording_healthy": true,
+        "timing_healthy": true,
+        "scenario_passed": true,
+        "elapsed_seconds": 18.78496369700042,
+        "simulation_seconds": 18.775999999999964,
+        "real_time_factor": 0.9995228259609632,
+        "physics_steps": 18776,
+        "physics_hz": 999.5228259609652,
+        "published_states": 9388,
+        "received_commands": 8750,
+        "rejected_commands": 0,
+        "last_rejection": null,
+        "command_queue_overflows": 0,
+        "command_delay_drops": 0,
+        "state_delay_drops": 0,
+        "missed_physics_slots": 9,
+        "watchdog_steps": 129,
+        "watchdog_after_policy_steps": 129,
+        "watchdog_policy_command_steps": 0,
+        "watchdog_steps_by_command_mode": {
+          "DAMPING": 129
+        },
+        "late_command_mode": "DAMPING",
+        "last_command_mode": "DAMPING",
+        "policy_detected": true,
+        "support_released": true,
+        "support_active_at_exit": false,
+        "unassisted_steps": 13358,
+        "unassisted_policy_steps": 12632,
+        "unassisted_policy_seconds": 12.632,
+        "fall_detected": false,
+        "fall_wall_elapsed": null,
+        "policy_minimum_root_z": 0.7700265733445292,
+        "policy_maximum_tilt_degrees": 5.880235786956971,
+        "policy_maximum_waist_tracking_error_rad": 0.46226164210013865,
+        "trace_records": 18776,
+        "trace_dropped": 0,
+        "trace_error": null,
+        "interpretation": "Only unsupported POLICY samples assess this simulated run; finite passing motion does not establish real-robot safety or stability."
+      },
+      "controller": {
+        "integrity": {
+          "complete": true,
+          "issue_count": 0,
+          "issues": [],
+          "issues_omitted": 0,
+          "source_records_read": {
+            "send": 8774,
+            "state": 8852,
+            "policy": 856
+          },
+          "sequence_gaps": {
+            "send": 0,
+            "state": 0,
+            "policy": 0
+          },
+          "sequence_order_errors": {},
+          "recorder_sources": {
+            "send": {
+              "attempted": 8774,
+              "emitted": 8774,
+              "dropped": 0,
+              "full_drops": 0,
+              "lock_drops": 0,
+              "invalid_drops": 0,
+              "closed_drops": 0,
+              "failed_drops": 0,
+              "error_count": 0,
+              "written": 8774,
+              "last_error": null,
+              "queued": 0,
+              "unwritten": 0,
+              "sequence_gaps": 0
+            },
+            "state": {
+              "attempted": 8852,
+              "emitted": 8852,
+              "dropped": 0,
+              "full_drops": 0,
+              "lock_drops": 0,
+              "invalid_drops": 0,
+              "closed_drops": 0,
+              "failed_drops": 0,
+              "error_count": 0,
+              "written": 8852,
+              "last_error": null,
+              "queued": 0,
+              "unwritten": 0,
+              "sequence_gaps": 0
+            },
+            "policy": {
+              "attempted": 856,
+              "emitted": 856,
+              "dropped": 0,
+              "full_drops": 0,
+              "lock_drops": 0,
+              "invalid_drops": 0,
+              "closed_drops": 0,
+              "failed_drops": 0,
+              "error_count": 0,
+              "written": 856,
+              "last_error": null,
+              "queued": 0,
+              "unwritten": 0,
+              "sequence_gaps": 0
+            }
+          }
+        },
+        "provenance": {
+          "git_commit": "fa35a2a06844780b8b0e045083c649f219ffa5e7",
+          "git_tracked_files_dirty": true,
+          "model_sha256": "6b4c83afdf290674c9bca6a6057923c86523aa525d3d805d3883e6776eecfa75",
+          "python": "3.10.12 (main, Aug 31 2026, 10:18:17) [GCC 11.4.0]",
+          "architecture": "x86_64",
+          "simulated": true,
+          "backend": "mujoco_dds",
+          "policy_profile": "cane",
+          "dds_domain": 195
+        },
+        "counts_by_kind": {
+          "event": 8,
+          "state": 8852,
+          "send": 8750,
+          "policy_reset": 5,
+          "control_step": 202,
+          "rates": 16,
+          "policy_step": 648,
+          "control_stopped": 1
+        },
+        "rates": {
+          "received_state_records": {
+            "count": 8852,
+            "first_monotonic_s": 13972.081484756,
+            "last_monotonic_s": 13989.792378564,
+            "span_seconds": 17.710893808000037,
+            "hz": 499.7489170197605,
+            "interval_seconds": {
+              "count": 8851,
+              "nonfinite": 0,
+              "min": 0.0013798649997625034,
+              "max": 0.003512687000693404,
+              "mean": 0.002001004836515652
+            },
+            "nonpositive_intervals": 0
+          },
+          "accepted_state_records": {
+            "count": 8852,
+            "first_monotonic_s": 13972.081484756,
+            "last_monotonic_s": 13989.792378564,
+            "span_seconds": 17.710893808000037,
+            "hz": 499.7489170197605,
+            "interval_seconds": {
+              "count": 8851,
+              "nonfinite": 0,
+              "min": 0.0013798649997625034,
+              "max": 0.003512687000693404,
+              "mean": 0.002001004836515652
+            },
+            "nonpositive_intervals": 0
+          },
+          "successful_sdk_writes": {
+            "count": 8750,
+            "first_monotonic_s": 13972.275567134,
+            "last_monotonic_s": 13989.773380467,
+            "span_seconds": 17.497813333000522,
+            "hz": 500.0053340093395,
+            "interval_seconds": {
+              "count": 8749,
+              "nonfinite": 0,
+              "min": 0.0008433500006503891,
+              "max": 0.0031588719994033454,
+              "mean": 0.001999978664190253
+            },
+            "nonpositive_intervals": 0
+          },
+          "control_outputs": {
+            "count": 850,
+            "first_monotonic_s": 13972.295303521,
+            "last_monotonic_s": 13989.275970419,
+            "span_seconds": 16.98066689799998,
+            "hz": 49.99803630209583,
+            "interval_seconds": {
+              "count": 849,
+              "nonfinite": 0,
+              "min": 0.019333186999574536,
+              "max": 0.02095753800131206,
+              "mean": 0.020000785510011755
+            },
+            "nonpositive_intervals": 0
+          },
+          "completed_model_calls": {
+            "count": 648,
+            "first_monotonic_s": 13976.33599534,
+            "last_monotonic_s": 13989.27588209,
+            "span_seconds": 12.939886750000369,
+            "hz": 50.000437600428114,
+            "interval_seconds": {
+              "count": 647,
+              "nonfinite": 0,
+              "min": 0.019353145000422955,
+              "max": 0.020879428999251104,
+              "mean": 0.019999824961360695
+            },
+            "nonpositive_intervals": 0
+          }
+        },
+        "policy_active_hz": 49.99990605505092,
+        "failed_sdk_write_records": 0,
+        "command_preparation_failures": 0,
+        "discarded_policy_results": 1,
+        "maximum_reported_missed_send_slots": 0,
+        "command_and_peaks": {
+          "first_nonzero_command_monotonic_s": 13978.353598595,
+          "command_changes": 3,
+          "maximum_dq": {
+            "value_rad_per_s": 9.919054985046387,
+            "monotonic_s": 13981.65343677,
+            "source": "state",
+            "seconds_from_first_nonzero_command": 3.299838175000332
+          },
+          "maximum_tilt": {
+            "value_degrees": 29.327634139582457,
+            "monotonic_s": 13989.792378564,
+            "source": "state",
+            "seconds_from_first_nonzero_command": 11.43877996899937
+          }
+        }
+      }
+    },
+    {
+      "case": "velocity_stand_v3",
+      "profile": "velocity",
+      "scenario": "stand",
+      "simulator_exit": 0,
+      "controller_exit": 0,
+      "conditions": {
+        "headless": true,
+        "scenario": "stand",
+        "joystick": "none",
+        "joystick_device": 0,
+        "xbox_layout": "linux",
+        "duration": 30.0,
+        "physics_dt": 0.001,
+        "state_hz": 500.0,
+        "initial_foot_clearance": 0.002,
+        "command_delay_ms": 0.0,
+        "state_delay_ms": 0.0,
+        "motor_tau_ms": 0.0,
+        "effort_scale": 1.0,
+        "extra_joint_damping": 0.0,
+        "extra_joint_friction": 0.0,
+        "command_timeout_ms": 100.0,
+        "support_release_delay": 0.3,
+        "keep_support": false,
+        "policy": "velocity"
+      },
+      "simulation_python": "3.10.12 (main, Aug 31 2026, 10:18:17) [GCC 11.4.0]",
+      "plant": {
+        "simulated": true,
+        "physical_robot_connected": false,
+        "error": null,
+        "cleanup_errors": [],
+        "recording_healthy": true,
+        "timing_healthy": true,
+        "scenario_passed": true,
+        "elapsed_seconds": 16.785393178999584,
+        "simulation_seconds": 16.746999999997485,
+        "real_time_factor": 0.9977127030274076,
+        "physics_steps": 16747,
+        "physics_hz": 997.7127030275574,
+        "published_states": 8373,
+        "received_commands": 7748,
+        "rejected_commands": 0,
+        "last_rejection": null,
+        "command_queue_overflows": 0,
+        "command_delay_drops": 0,
+        "state_delay_drops": 0,
+        "missed_physics_slots": 39,
+        "watchdog_steps": 178,
+        "watchdog_after_policy_steps": 178,
+        "watchdog_policy_command_steps": 0,
+        "watchdog_steps_by_command_mode": {
+          "DAMPING": 178
+        },
+        "late_command_mode": "DAMPING",
+        "last_command_mode": "DAMPING",
+        "policy_detected": true,
+        "support_released": true,
+        "support_active_at_exit": false,
+        "unassisted_steps": 11377,
+        "unassisted_policy_steps": 10603,
+        "unassisted_policy_seconds": 10.603,
+        "fall_detected": false,
+        "fall_wall_elapsed": null,
+        "policy_minimum_root_z": 0.7848002940449826,
+        "policy_maximum_tilt_degrees": 1.0380598595380182,
+        "policy_maximum_waist_tracking_error_rad": 0.10079302704842721,
+        "trace_records": 16747,
+        "trace_dropped": 0,
+        "trace_error": null,
+        "interpretation": "Only unsupported POLICY samples assess this simulated run; finite passing motion does not establish real-robot safety or stability."
+      },
+      "controller": {
+        "integrity": {
+          "complete": true,
+          "issue_count": 0,
+          "issues": [],
+          "issues_omitted": 0,
+          "source_records_read": {
+            "send": 7770,
+            "state": 7823,
+            "policy": 755
+          },
+          "sequence_gaps": {
+            "send": 0,
+            "state": 0,
+            "policy": 0
+          },
+          "sequence_order_errors": {},
+          "recorder_sources": {
+            "send": {
+              "attempted": 7770,
+              "emitted": 7770,
+              "dropped": 0,
+              "full_drops": 0,
+              "lock_drops": 0,
+              "invalid_drops": 0,
+              "closed_drops": 0,
+              "failed_drops": 0,
+              "error_count": 0,
+              "written": 7770,
+              "last_error": null,
+              "queued": 0,
+              "unwritten": 0,
+              "sequence_gaps": 0
+            },
+            "state": {
+              "attempted": 7823,
+              "emitted": 7823,
+              "dropped": 0,
+              "full_drops": 0,
+              "lock_drops": 0,
+              "invalid_drops": 0,
+              "closed_drops": 0,
+              "failed_drops": 0,
+              "error_count": 0,
+              "written": 7823,
+              "last_error": null,
+              "queued": 0,
+              "unwritten": 0,
+              "sequence_gaps": 0
+            },
+            "policy": {
+              "attempted": 755,
+              "emitted": 755,
+              "dropped": 0,
+              "full_drops": 0,
+              "lock_drops": 0,
+              "invalid_drops": 0,
+              "closed_drops": 0,
+              "failed_drops": 0,
+              "error_count": 0,
+              "written": 755,
+              "last_error": null,
+              "queued": 0,
+              "unwritten": 0,
+              "sequence_gaps": 0
+            }
+          }
+        },
+        "provenance": {
+          "git_commit": "fa35a2a06844780b8b0e045083c649f219ffa5e7",
+          "git_tracked_files_dirty": true,
+          "model_sha256": "f44e9a88587e2b9c88b9c446b69a807a16302dfb2d2ff5e9d0ada0595f6f9d70",
+          "python": "3.10.12 (main, Aug 31 2026, 10:18:17) [GCC 11.4.0]",
+          "architecture": "x86_64",
+          "simulated": true,
+          "backend": "mujoco_dds",
+          "policy_profile": "velocity",
+          "dds_domain": 195
+        },
+        "counts_by_kind": {
+          "event": 8,
+          "state": 7823,
+          "policy_reset": 4,
+          "send": 7748,
+          "control_step": 202,
+          "rates": 14,
+          "policy_step": 548,
+          "control_stopped": 1
+        },
+        "rates": {
+          "received_state_records": {
+            "count": 7823,
+            "first_monotonic_s": 13999.634386342,
+            "last_monotonic_s": 14015.316401287,
+            "span_seconds": 15.682014944999537,
+            "hz": 498.78794449779366,
+            "interval_seconds": {
+              "count": 7822,
+              "nonfinite": 0,
+              "min": 0.0012789020001946483,
+              "max": 0.007829260999642429,
+              "mean": 0.0020048600031960543
+            },
+            "nonpositive_intervals": 0
+          },
+          "accepted_state_records": {
+            "count": 7823,
+            "first_monotonic_s": 13999.634386342,
+            "last_monotonic_s": 14015.316401287,
+            "span_seconds": 15.682014944999537,
+            "hz": 498.78794449779366,
+            "interval_seconds": {
+              "count": 7822,
+              "nonfinite": 0,
+              "min": 0.0012789020001946483,
+              "max": 0.007829260999642429,
+              "mean": 0.0020048600031960543
+            },
+            "nonpositive_intervals": 0
+          },
+          "successful_sdk_writes": {
+            "count": 7748,
+            "first_monotonic_s": 13999.799141085,
+            "last_monotonic_s": 14015.296921109,
+            "span_seconds": 15.49778002399944,
+            "hz": 499.87804627522183,
+            "interval_seconds": {
+              "count": 7747,
+              "nonfinite": 0,
+              "min": 0.0005188209997868398,
+              "max": 0.005243903999144095,
+              "mean": 0.0020004879339098284
+            },
+            "nonpositive_intervals": 0
+          },
+          "control_outputs": {
+            "count": 750,
+            "first_monotonic_s": 13999.818767702,
+            "last_monotonic_s": 14014.79873733,
+            "span_seconds": 14.979969628000617,
+            "hz": 50.00010137537037,
+            "interval_seconds": {
+              "count": 749,
+              "nonfinite": 0,
+              "min": 0.019623801999841817,
+              "max": 0.020334628999989945,
+              "mean": 0.019999959449934067
+            },
+            "nonpositive_intervals": 0
+          },
+          "completed_model_calls": {
+            "count": 548,
+            "first_monotonic_s": 14003.858913655,
+            "last_monotonic_s": 14014.798730136,
+            "span_seconds": 10.93981648100089,
+            "hz": 50.00083876635147,
+            "interval_seconds": {
+              "count": 547,
+              "nonfinite": 0,
+              "min": 0.019636295999589493,
+              "max": 0.020321874999353895,
+              "mean": 0.01999966449908755
+            },
+            "nonpositive_intervals": 0
+          }
+        },
+        "policy_active_hz": 50.00046922286844,
+        "failed_sdk_write_records": 0,
+        "command_preparation_failures": 0,
+        "discarded_policy_results": 0,
+        "maximum_reported_missed_send_slots": 2,
+        "command_and_peaks": {
+          "first_nonzero_command_monotonic_s": null,
+          "command_changes": 0,
+          "maximum_dq": {
+            "value_rad_per_s": 4.918989181518555,
+            "monotonic_s": 14015.248227867,
+            "source": "state",
+            "seconds_from_first_nonzero_command": null
+          },
+          "maximum_tilt": {
+            "value_degrees": 36.18344457407699,
+            "monotonic_s": 14015.316401287,
+            "source": "state",
+            "seconds_from_first_nonzero_command": null
+          }
+        }
+      }
+    },
+    {
+      "case": "velocity_walk_py38_v3",
+      "profile": "velocity",
+      "scenario": "walk",
+      "simulator_exit": 0,
+      "controller_exit": 0,
+      "conditions": {
+        "headless": true,
+        "scenario": "walk",
+        "joystick": "none",
+        "joystick_device": 0,
+        "xbox_layout": "linux",
+        "duration": 32.0,
+        "physics_dt": 0.001,
+        "state_hz": 500.0,
+        "initial_foot_clearance": 0.002,
+        "command_delay_ms": 0.0,
+        "state_delay_ms": 0.0,
+        "motor_tau_ms": 0.0,
+        "effort_scale": 1.0,
+        "extra_joint_damping": 0.0,
+        "extra_joint_friction": 0.0,
+        "command_timeout_ms": 100.0,
+        "support_release_delay": 0.3,
+        "keep_support": false,
+        "policy": "velocity"
+      },
+      "simulation_python": "3.8.20 (default, Oct  2 2024, 16:34:12) \n[Clang 18.1.8 ]",
+      "plant": {
+        "simulated": true,
+        "physical_robot_connected": false,
+        "error": null,
+        "cleanup_errors": [],
+        "recording_healthy": true,
+        "timing_healthy": true,
+        "scenario_passed": true,
+        "elapsed_seconds": 18.594224811999084,
+        "simulation_seconds": 18.572999999999716,
+        "real_time_factor": 0.9988585266547024,
+        "physics_steps": 18573,
+        "physics_hz": 998.8585266547177,
+        "published_states": 9286,
+        "received_commands": 8750,
+        "rejected_commands": 0,
+        "last_rejection": null,
+        "command_queue_overflows": 0,
+        "command_delay_drops": 0,
+        "state_delay_drops": 0,
+        "missed_physics_slots": 22,
+        "watchdog_steps": 0,
+        "watchdog_after_policy_steps": 0,
+        "watchdog_policy_command_steps": 0,
+        "watchdog_steps_by_command_mode": {},
+        "late_command_mode": null,
+        "last_command_mode": "DAMPING",
+        "policy_detected": true,
+        "support_released": true,
+        "support_active_at_exit": false,
+        "unassisted_steps": 13208,
+        "unassisted_policy_steps": 12618,
+        "unassisted_policy_seconds": 12.618,
+        "fall_detected": false,
+        "fall_wall_elapsed": null,
+        "policy_minimum_root_z": 0.7819628309285677,
+        "policy_maximum_tilt_degrees": 2.605157542118268,
+        "policy_maximum_waist_tracking_error_rad": 0.28324063137351985,
+        "trace_records": 18573,
+        "trace_dropped": 0,
+        "trace_error": null,
+        "interpretation": "Only unsupported POLICY samples assess this simulated run; finite passing motion does not establish real-robot safety or stability."
+      },
+      "controller": {
+        "integrity": {
+          "complete": true,
+          "issue_count": 0,
+          "issues": [],
+          "issues_omitted": 0,
+          "source_records_read": {
+            "send": 8774,
+            "state": 8827,
+            "policy": 855
+          },
+          "sequence_gaps": {
+            "send": 0,
+            "state": 0,
+            "policy": 0
+          },
+          "sequence_order_errors": {},
+          "recorder_sources": {
+            "send": {
+              "attempted": 8774,
+              "emitted": 8774,
+              "dropped": 0,
+              "full_drops": 0,
+              "lock_drops": 0,
+              "invalid_drops": 0,
+              "closed_drops": 0,
+              "failed_drops": 0,
+              "error_count": 0,
+              "written": 8774,
+              "last_error": null,
+              "queued": 0,
+              "unwritten": 0,
+              "sequence_gaps": 0
+            },
+            "state": {
+              "attempted": 8827,
+              "emitted": 8827,
+              "dropped": 0,
+              "full_drops": 0,
+              "lock_drops": 0,
+              "invalid_drops": 0,
+              "closed_drops": 0,
+              "failed_drops": 0,
+              "error_count": 0,
+              "written": 8827,
+              "last_error": null,
+              "queued": 0,
+              "unwritten": 0,
+              "sequence_gaps": 0
+            },
+            "policy": {
+              "attempted": 855,
+              "emitted": 855,
+              "dropped": 0,
+              "full_drops": 0,
+              "lock_drops": 0,
+              "invalid_drops": 0,
+              "closed_drops": 0,
+              "failed_drops": 0,
+              "error_count": 0,
+              "written": 855,
+              "last_error": null,
+              "queued": 0,
+              "unwritten": 0,
+              "sequence_gaps": 0
+            }
+          }
+        },
+        "provenance": {
+          "git_commit": "fa35a2a06844780b8b0e045083c649f219ffa5e7",
+          "git_tracked_files_dirty": true,
+          "model_sha256": "f44e9a88587e2b9c88b9c446b69a807a16302dfb2d2ff5e9d0ada0595f6f9d70",
+          "python": "3.8.20 (default, Oct  2 2024, 16:34:12) \n[Clang 18.1.8 ]",
+          "architecture": "x86_64",
+          "simulated": true,
+          "backend": "mujoco_dds",
+          "policy_profile": "velocity",
+          "dds_domain": 195
+        },
+        "counts_by_kind": {
+          "event": 8,
+          "state": 8827,
+          "policy_reset": 4,
+          "send": 8750,
+          "control_step": 202,
+          "rates": 16,
+          "policy_step": 648,
+          "control_stopped": 1
+        },
+        "rates": {
+          "received_state_records": {
+            "count": 8827,
+            "first_monotonic_s": 14031.97403643,
+            "last_monotonic_s": 14049.647883653,
+            "span_seconds": 17.67384722300085,
+            "hz": 499.3819335788867,
+            "interval_seconds": {
+              "count": 8826,
+              "nonfinite": 0,
+              "min": 0.0012060829994879896,
+              "max": 0.004634400000213645,
+              "mean": 0.0020024753255156185
+            },
+            "nonpositive_intervals": 0
+          },
+          "accepted_state_records": {
+            "count": 8827,
+            "first_monotonic_s": 14031.97403643,
+            "last_monotonic_s": 14049.647883653,
+            "span_seconds": 17.67384722300085,
+            "hz": 499.3819335788867,
+            "interval_seconds": {
+              "count": 8826,
+              "nonfinite": 0,
+              "min": 0.0012060829994879896,
+              "max": 0.004634400000213645,
+              "mean": 0.0020024753255156185
+            },
+            "nonpositive_intervals": 0
+          },
+          "successful_sdk_writes": {
+            "count": 8750,
+            "first_monotonic_s": 14032.135115438,
+            "last_monotonic_s": 14049.63276892,
+            "span_seconds": 17.497653481999805,
+            "hz": 500.009901841997,
+            "interval_seconds": {
+              "count": 8749,
+              "nonfinite": 0,
+              "min": 0.0010314990013284842,
+              "max": 0.002963248998639756,
+              "mean": 0.0019999603934163683
+            },
+            "nonpositive_intervals": 0
+          },
+          "control_outputs": {
+            "count": 850,
+            "first_monotonic_s": 14032.154602429,
+            "last_monotonic_s": 14049.134654127,
+            "span_seconds": 16.980051697999443,
+            "hz": 49.99984776842744,
+            "interval_seconds": {
+              "count": 849,
+              "nonfinite": 0,
+              "min": 0.01973457399981271,
+              "max": 0.020265167000616202,
+              "mean": 0.02000006089281442
+            },
+            "nonpositive_intervals": 0
+          },
+          "completed_model_calls": {
+            "count": 648,
+            "first_monotonic_s": 14036.194817313,
+            "last_monotonic_s": 14049.134642204,
+            "span_seconds": 12.939824891000171,
+            "hz": 50.000676628166545,
+            "interval_seconds": {
+              "count": 647,
+              "nonfinite": 0,
+              "min": 0.019747950000237324,
+              "max": 0.02024580000033893,
+              "mean": 0.019999729352395936
+            },
+            "nonpositive_intervals": 0
+          }
+        },
+        "policy_active_hz": 50.0004466616437,
+        "failed_sdk_write_records": 0,
+        "command_preparation_failures": 0,
+        "discarded_policy_results": 0,
+        "maximum_reported_missed_send_slots": 0,
+        "command_and_peaks": {
+          "first_nonzero_command_monotonic_s": 14038.213956311,
+          "command_changes": 3,
+          "maximum_dq": {
+            "value_rad_per_s": 6.79494047164917,
+            "monotonic_s": 14043.746972412,
+            "source": "state",
+            "seconds_from_first_nonzero_command": 5.533016101000612
+          },
+          "maximum_tilt": {
+            "value_degrees": 35.946387121820806,
+            "monotonic_s": 14049.647883653,
+            "source": "state",
+            "seconds_from_first_nonzero_command": 11.43392734200097
+          }
+        }
+      }
+    },
+    {
+      "case": "cane_walk_delay_v3",
+      "profile": "cane",
+      "scenario": "walk",
+      "simulator_exit": 0,
+      "controller_exit": 0,
+      "conditions": {
+        "headless": true,
+        "scenario": "walk",
+        "joystick": "none",
+        "joystick_device": 0,
+        "xbox_layout": "linux",
+        "duration": 32.0,
+        "physics_dt": 0.001,
+        "state_hz": 500.0,
+        "initial_foot_clearance": 0.002,
+        "command_delay_ms": 4.0,
+        "state_delay_ms": 4.0,
+        "motor_tau_ms": 5.0,
+        "effort_scale": 1.0,
+        "extra_joint_damping": 0.0,
+        "extra_joint_friction": 0.0,
+        "command_timeout_ms": 100.0,
+        "support_release_delay": 0.3,
+        "keep_support": false,
+        "policy": "cane"
+      },
+      "simulation_python": "3.10.12 (main, Aug 31 2026, 10:18:17) [GCC 11.4.0]",
+      "plant": {
+        "simulated": true,
+        "physical_robot_connected": false,
+        "error": null,
+        "cleanup_errors": [],
+        "recording_healthy": true,
+        "timing_healthy": true,
+        "scenario_passed": true,
+        "elapsed_seconds": 18.804767497000284,
+        "simulation_seconds": 18.785999999999976,
+        "real_time_factor": 0.9990019819706198,
+        "physics_steps": 18786,
+        "physics_hz": 999.0019819706212,
+        "published_states": 9391,
+        "received_commands": 8750,
+        "rejected_commands": 0,
+        "last_rejection": null,
+        "command_queue_overflows": 0,
+        "command_delay_drops": 0,
+        "state_delay_drops": 0,
+        "missed_physics_slots": 19,
+        "watchdog_steps": 123,
+        "watchdog_after_policy_steps": 119,
+        "watchdog_policy_command_steps": 0,
+        "watchdog_steps_by_command_mode": {
+          "NONE": 4,
+          "DAMPING": 119
+        },
+        "late_command_mode": "DAMPING",
+        "last_command_mode": "DAMPING",
+        "policy_detected": true,
+        "support_released": true,
+        "support_active_at_exit": false,
+        "unassisted_steps": 13341,
+        "unassisted_policy_steps": 12624,
+        "unassisted_policy_seconds": 12.624,
+        "fall_detected": false,
+        "fall_wall_elapsed": null,
+        "policy_minimum_root_z": 0.7697595671585242,
+        "policy_maximum_tilt_degrees": 6.670823054026181,
+        "policy_maximum_waist_tracking_error_rad": 0.4951022055721927,
+        "trace_records": 18786,
+        "trace_dropped": 0,
+        "trace_error": null,
+        "interpretation": "Only unsupported POLICY samples assess this simulated run; finite passing motion does not establish real-robot safety or stability."
+      },
+      "controller": {
+        "integrity": {
+          "complete": true,
+          "issue_count": 0,
+          "issues": [],
+          "issues_omitted": 0,
+          "source_records_read": {
+            "send": 8774,
+            "state": 8847,
+            "policy": 856
+          },
+          "sequence_gaps": {
+            "send": 0,
+            "state": 0,
+            "policy": 0
+          },
+          "sequence_order_errors": {},
+          "recorder_sources": {
+            "send": {
+              "attempted": 8774,
+              "emitted": 8774,
+              "dropped": 0,
+              "full_drops": 0,
+              "lock_drops": 0,
+              "invalid_drops": 0,
+              "closed_drops": 0,
+              "failed_drops": 0,
+              "error_count": 0,
+              "written": 8774,
+              "last_error": null,
+              "queued": 0,
+              "unwritten": 0,
+              "sequence_gaps": 0
+            },
+            "state": {
+              "attempted": 8847,
+              "emitted": 8847,
+              "dropped": 0,
+              "full_drops": 0,
+              "lock_drops": 0,
+              "invalid_drops": 0,
+              "closed_drops": 0,
+              "failed_drops": 0,
+              "error_count": 0,
+              "written": 8847,
+              "last_error": null,
+              "queued": 0,
+              "unwritten": 0,
+              "sequence_gaps": 0
+            },
+            "policy": {
+              "attempted": 856,
+              "emitted": 856,
+              "dropped": 0,
+              "full_drops": 0,
+              "lock_drops": 0,
+              "invalid_drops": 0,
+              "closed_drops": 0,
+              "failed_drops": 0,
+              "error_count": 0,
+              "written": 856,
+              "last_error": null,
+              "queued": 0,
+              "unwritten": 0,
+              "sequence_gaps": 0
+            }
+          }
+        },
+        "provenance": {
+          "git_commit": "fa35a2a06844780b8b0e045083c649f219ffa5e7",
+          "git_tracked_files_dirty": true,
+          "model_sha256": "6b4c83afdf290674c9bca6a6057923c86523aa525d3d805d3883e6776eecfa75",
+          "python": "3.10.12 (main, Aug 31 2026, 10:18:17) [GCC 11.4.0]",
+          "architecture": "x86_64",
+          "simulated": true,
+          "backend": "mujoco_dds",
+          "policy_profile": "cane",
+          "dds_domain": 195
+        },
+        "counts_by_kind": {
+          "event": 8,
+          "state": 8847,
+          "send": 8750,
+          "policy_reset": 5,
+          "control_step": 202,
+          "rates": 16,
+          "policy_step": 648,
+          "control_stopped": 1
+        },
+        "rates": {
+          "received_state_records": {
+            "count": 8847,
+            "first_monotonic_s": 14100.236451758,
+            "last_monotonic_s": 14117.946271087,
+            "span_seconds": 17.709819328998492,
+            "hz": 499.4969082217199,
+            "interval_seconds": {
+              "count": 8846,
+              "nonfinite": 0,
+              "min": 0.0014625229996454436,
+              "max": 0.0033320330003334675,
+              "mean": 0.0020020143939632026
+            },
+            "nonpositive_intervals": 0
+          },
+          "accepted_state_records": {
+            "count": 8847,
+            "first_monotonic_s": 14100.236451758,
+            "last_monotonic_s": 14117.946271087,
+            "span_seconds": 17.709819328998492,
+            "hz": 499.4969082217199,
+            "interval_seconds": {
+              "count": 8846,
+              "nonfinite": 0,
+              "min": 0.0014625229996454436,
+              "max": 0.0033320330003334675,
+              "mean": 0.0020020143939632026
+            },
+            "nonpositive_intervals": 0
+          },
+          "successful_sdk_writes": {
+            "count": 8750,
+            "first_monotonic_s": 14100.431229779,
+            "last_monotonic_s": 14117.928947125,
+            "span_seconds": 17.497717345999263,
+            "hz": 500.0080768821198,
+            "interval_seconds": {
+              "count": 8749,
+              "nonfinite": 0,
+              "min": 0.0010197370011155726,
+              "max": 0.002958278999358299,
+              "mean": 0.0019999676929934006
+            },
+            "nonpositive_intervals": 0
+          },
+          "control_outputs": {
+            "count": 850,
+            "first_monotonic_s": 14100.450975005,
+            "last_monotonic_s": 14117.431163965,
+            "span_seconds": 16.980188960000305,
+            "hz": 49.999443586874236,
+            "interval_seconds": {
+              "count": 849,
+              "nonfinite": 0,
+              "min": 0.018672176998734358,
+              "max": 0.02179922800132772,
+              "mean": 0.020000222567727096
+            },
+            "nonpositive_intervals": 0
+          },
+          "completed_model_calls": {
+            "count": 648,
+            "first_monotonic_s": 14104.491698295,
+            "last_monotonic_s": 14117.431118468,
+            "span_seconds": 12.939420172999235,
+            "hz": 50.00224054475785,
+            "interval_seconds": {
+              "count": 647,
+              "nonfinite": 0,
+              "min": 0.01866356999926211,
+              "max": 0.021807073000672972,
+              "mean": 0.019999103822255386
+            },
+            "nonpositive_intervals": 0
+          }
+        },
+        "policy_active_hz": 50.00029740130521,
+        "failed_sdk_write_records": 0,
+        "command_preparation_failures": 0,
+        "discarded_policy_results": 1,
+        "maximum_reported_missed_send_slots": 0,
+        "command_and_peaks": {
+          "first_nonzero_command_monotonic_s": 14106.510372478,
+          "command_changes": 3,
+          "maximum_dq": {
+            "value_rad_per_s": 11.716387748718262,
+            "monotonic_s": 14109.834448554,
+            "source": "state",
+            "seconds_from_first_nonzero_command": 3.324076075999983
+          },
+          "maximum_tilt": {
+            "value_degrees": 29.243451776904003,
+            "monotonic_s": 14117.946271087,
+            "source": "state",
+            "seconds_from_first_nonzero_command": 11.435898608999196
+          }
+        }
+      }
+    }
+  ],
+  "limitations": [
+    "x86_64 workstation only; not ARM performance verification",
+    "Finite flat-ground tests do not establish real-robot stability",
+    "Real robot oscillation cause remains unresolved without incident logs"
+  ]
+}

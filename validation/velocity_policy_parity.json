@@ -1,0 +1,667 @@
+{
+  "date": "2026-12-06",
+  "result": "PASS",
+  "scope": "No DDS or physical robot. Original checkpoint independent Torch functional MLP vs real ONNX Runtime, with historical training phase function and synthetic physical-unit observations.",
+  "training_commit": "1425b15f73bd4095f0df53709d7c389c3eb9e790",
+  "checkpoint_iteration": 5000,
+  "source_sha256": {
+    "unitree_rl_mjlab/logs/rsl_rl/g1_velocity/2026-11-20_18-02-59/model_5000.pt": "275a1bbd62e2f9f1b53db5e0f2d0b324c0bd6837042c33369a4a7ed1dc6801cd",
+    "unitree_rl_mjlab/logs/rsl_rl/g1_velocity/2026-11-20_18-02-59/policy.onnx": "f44e9a88587e2b9c88b9c446b69a807a16302dfb2d2ff5e9d0ada0595f6f9d70",
+    "unitree_rl_mjlab/logs/rsl_rl/g1_velocity/2026-11-20_18-02-59/params/env.yaml": "eedd49b7db0f97848394bb98f00d4fe9f8590f1d55f23b51a757e951f6b2d940",
+    "unitree_rl_mjlab/logs/rsl_rl/g1_velocity/2026-11-20_18-02-59/params/agent.yaml": "a194286ea2105b649197d24e6fb331a55905557260646b81e4605dfee103d97f",
+    "unitree_rl_mjlab/logs/rsl_rl/g1_velocity/2026-11-20_18-02-59/git/unitree_rl_mjlab.diff": "e921e09fb994453de0949ac25437e74f5cad0b463c516f68ad3e2836637d3546",
+    "g1_frequency_results/velocity_reference_audit_20261206.py": "67dd177e7fb050f3b2a5bfbe24a9ad8ed3df1742dcdb3133427d1399db9ba525"
+  },
+  "original_phase_source_sha256": "1207e5bdd8b780fcfdf140ee4dc1d0aa787d4df40e0038ccb6f049748e7355df",
+  "model_initializer_max_errors": {
+    "obs_normalizer._mean": 0.0,
+    "mlp.0.weight": 0.0,
+    "mlp.0.bias": 0.0,
+    "mlp.2.weight": 0.0,
+    "mlp.2.bias": 0.0,
+    "mlp.4.weight": 0.0,
+    "mlp.4.bias": 0.0,
+    "mlp.6.weight": 0.0,
+    "mlp.6.bias": 0.0,
+    "normalizer_std_plus_0.01": 0.0
+  },
+  "normalization": "(obs - checkpoint_mean) / (checkpoint_std + 0.01), included in ONNX",
+  "obs_dimension": 98,
+  "obs_layout": {
+    "gyro": [
+      0,
+      3
+    ],
+    "gravity": [
+      3,
+      6
+    ],
+    "command": [
+      6,
+      9
+    ],
+    "phase_sin_cos": [
+      9,
+      11
+    ],
+    "q_relative": [
+      11,
+      40
+    ],
+    "dq": [
+      40,
+      69
+    ],
+    "previous_raw_action": [
+      69,
+      98
+    ]
+  },
+  "observation_history_length": 1,
+  "recurrent_model_state": null,
+  "phase": {
+    "period_seconds": 0.6,
+    "step_seconds": 0.02,
+    "formula": "angle = ((episode_step*0.02) % 0.6) / 0.6 * 2*pi; [sin(angle),cos(angle)]",
+    "standing": "norm(command[vx,vy,wz]) < 0.1 -> [0,0]",
+    "clock": "Episode time advances during standing; reset starts step 0. No phase reset when joystick changes.",
+    "first_moving_sample": [
+      0.0,
+      1.0
+    ],
+    "sampled_cases": [
+      {
+        "sample": 0,
+        "episode_step": 0,
+        "command": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "phase": [
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "sample": 1,
+        "episode_step": 1,
+        "command": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "phase": [
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "sample": 2,
+        "episode_step": 2,
+        "command": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "phase": [
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "sample": 3,
+        "episode_step": 3,
+        "command": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "phase": [
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "sample": 4,
+        "episode_step": 4,
+        "command": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "phase": [
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "sample": 5,
+        "episode_step": 5,
+        "command": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "phase": [
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "sample": 6,
+        "episode_step": 6,
+        "command": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "phase": [
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "sample": 7,
+        "episode_step": 7,
+        "command": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "phase": [
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "sample": 8,
+        "episode_step": 8,
+        "command": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "phase": [
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "sample": 9,
+        "episode_step": 9,
+        "command": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "phase": [
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "sample": 10,
+        "episode_step": 10,
+        "command": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "phase": [
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "sample": 11,
+        "episode_step": 11,
+        "command": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "phase": [
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "sample": 12,
+        "episode_step": 12,
+        "command": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "phase": [
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "sample": 13,
+        "episode_step": 13,
+        "command": [
+          0.05000000074505806,
+          0.0,
+          0.0
+        ],
+        "phase": [
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "sample": 14,
+        "episode_step": 14,
+        "command": [
+          0.05000000074505806,
+          0.0,
+          0.0
+        ],
+        "phase": [
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "sample": 15,
+        "episode_step": 15,
+        "command": [
+          0.05000000074505806,
+          0.0,
+          0.0
+        ],
+        "phase": [
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "sample": 16,
+        "episode_step": 16,
+        "command": [
+          0.05000000074505806,
+          0.0,
+          0.0
+        ],
+        "phase": [
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "sample": 17,
+        "episode_step": 17,
+        "command": [
+          0.05000000074505806,
+          0.0,
+          0.0
+        ],
+        "phase": [
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "sample": 18,
+        "episode_step": 18,
+        "command": [
+          0.05000000074505806,
+          0.0,
+          0.0
+        ],
+        "phase": [
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "sample": 19,
+        "episode_step": 19,
+        "command": [
+          0.05000000074505806,
+          0.0,
+          0.0
+        ],
+        "phase": [
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "sample": 20,
+        "episode_step": 20,
+        "command": [
+          0.05000000074505806,
+          0.0,
+          0.0
+        ],
+        "phase": [
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "sample": 21,
+        "episode_step": 21,
+        "command": [
+          0.05000000074505806,
+          0.0,
+          0.0
+        ],
+        "phase": [
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "sample": 22,
+        "episode_step": 22,
+        "command": [
+          0.05000000074505806,
+          0.0,
+          0.0
+        ],
+        "phase": [
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "sample": 23,
+        "episode_step": 23,
+        "command": [
+          0.05000000074505806,
+          0.0,
+          0.0
+        ],
+        "phase": [
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "sample": 24,
+        "episode_step": 24,
+        "command": [
+          0.05000000074505806,
+          0.0,
+          0.0
+        ],
+        "phase": [
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "sample": 25,
+        "episode_step": 25,
+        "command": [
+          0.05000000074505806,
+          0.0,
+          0.0
+        ],
+        "phase": [
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "sample": 26,
+        "episode_step": 26,
+        "command": [
+          0.10000000149011612,
+          0.0,
+          0.0
+        ],
+        "phase": [
+          -0.7431450486183167,
+          0.6691303849220276
+        ]
+      },
+      {
+        "sample": 27,
+        "episode_step": 27,
+        "command": [
+          0.10000000149011612,
+          0.0,
+          0.0
+        ],
+        "phase": [
+          -0.5877857208251953,
+          0.8090166449546814
+        ]
+      },
+      {
+        "sample": 28,
+        "episode_step": 28,
+        "command": [
+          0.10000000149011612,
+          0.0,
+          0.0
+        ],
+        "phase": [
+          -0.40673694014549255,
+          0.9135453104972839
+        ]
+      },
+      {
+        "sample": 29,
+        "episode_step": 29,
+        "command": [
+          0.10000000149011612,
+          0.0,
+          0.0
+        ],
+        "phase": [
+          -0.20791222155094147,
+          0.9781475067138672
+        ]
+      },
+      {
+        "sample": 30,
+        "episode_step": 30,
+        "command": [
+          0.10000000149011612,
+          0.0,
+          0.0
+        ],
+        "phase": [
+          -7.788287348375889e-07,
+          1.0
+        ]
+      },
+      {
+        "sample": 31,
+        "episode_step": 31,
+        "command": [
+          0.10000000149011612,
+          0.0,
+          0.0
+        ],
+        "phase": [
+          0.20791150629520416,
+          0.9781476259231567
+        ]
+      },
+      {
+        "sample": 32,
+        "episode_step": 32,
+        "command": [
+          0.10000000149011612,
+          0.0,
+          0.0
+        ],
+        "phase": [
+          0.4067363142967224,
+          0.9135456085205078
+        ]
+      },
+      {
+        "sample": 33,
+        "episode_step": 33,
+        "command": [
+          0.10000000149011612,
+          0.0,
+          0.0
+        ],
+        "phase": [
+          0.5877847671508789,
+          0.8090173602104187
+        ]
+      },
+      {
+        "sample": 34,
+        "episode_step": 34,
+        "command": [
+          0.10000000149011612,
+          0.0,
+          0.0
+        ],
+        "phase": [
+          0.743144690990448,
+          0.6691307425498962
+        ]
+      },
+      {
+        "sample": 35,
+        "episode_step": 35,
+        "command": [
+          0.10000000149011612,
+          0.0,
+          0.0
+        ],
+        "phase": [
+          0.8660251498222351,
+          0.5000004172325134
+        ]
+      },
+      {
+        "sample": 36,
+        "episode_step": 36,
+        "command": [
+          0.10000000149011612,
+          0.0,
+          0.0
+        ],
+        "phase": [
+          0.9510563611984253,
+          0.309017539024353
+        ]
+      },
+      {
+        "sample": 37,
+        "episode_step": 37,
+        "command": [
+          0.10000000149011612,
+          0.0,
+          0.0
+        ],
+        "phase": [
+          0.9945218563079834,
+          0.10452865809202194
+        ]
+      },
+      {
+        "sample": 38,
+        "episode_step": 38,
+        "command": [
+          0.10000000149011612,
+          0.0,
+          0.0
+        ],
+        "phase": [
+          0.9945219159126282,
+          -0.1045280322432518
+        ]
+      },
+      {
+        "sample": 39,
+        "episode_step": 39,
+        "command": [
+          0.12999999523162842,
+          0.019999999552965164,
+          0.0
+        ],
+        "phase": [
+          0.951056718826294,
+          -0.3090163767337799
+        ]
+      },
+      {
+        "sample": 40,
+        "episode_step": 40,
+        "command": [
+          0.12999999523162842,
+          0.019999999552965164,
+          0.0
+        ],
+        "phase": [
+          0.8660258650779724,
+          -0.4999992251396179
+        ]
+      },
+      {
+        "sample": 41,
+        "episode_step": 41,
+        "command": [
+          0.12999999523162842,
+          0.019999999552965164,
+          0.0
+        ],
+        "phase": [
+          0.7431449294090271,
+          -0.6691305041313171
+        ]
+      }
+    ]
+  },
+  "command_ranges": {
+    "initial_curriculum": {
+      "vx": [
+        -0.5,
+        1.0
+      ],
+      "vy": [
+        -0.5,
+        0.5
+      ],
+      "wz": [
+        -1.0,
+        1.0
+      ]
+    },
+    "final": {
+      "vx": [
+        -1.0,
+        2.0
+      ],
+      "vy": [
+        -1.0,
+        1.0
+      ],
+      "wz": [
+        -1.0,
+        1.0
+      ]
+    }
+  },
+  "samples": 512,
+  "episode_reset_samples": [
+    0,
+    173,
+    389
+  ],
+  "max_action_absolute_error": 1.430511474609375e-06,
+  "mean_action_absolute_error": 9.026418013036164e-08,
+  "max_action_magnitude_in_synthetic_test": 2.261892557144165,
+  "replay_samples": "g1_frequency_results/velocity_reference_samples_20261206.npz",
+  "limits": [
+    "No stability claim: observations are synthetic, not a dynamical rollout.",
+    "Physical joint feedback/SDK mapping and deployed observation builder must be tested separately."
+  ],
+  "deployment_wrapper_max_error": 1.430511474609375e-06,
+  "deployment_phase_max_error": 5.960464477539063e-08
+}

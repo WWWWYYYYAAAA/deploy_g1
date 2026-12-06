@@ -1,0 +1,789 @@
+{
+  "format_version": 1,
+  "generated_date": "2026-12-06",
+  "generator": "build_sim_model_20261206.py",
+  "build_mujoco_version": "3.5.0",
+  "model_file": "g1_cane.xml",
+  "model_sha256": "939a04317fea5e6174a96132f2f28d12a4649a0fec3a5a7b16d70116a991c3a2",
+  "source_run": "g1_cane_terrain_v6/2026-12-03_09-04-14",
+  "training_commit": "e714e17d969f647aea06f4db269e82213bfb42ea",
+  "generator_sha256": "29fd5df9a3d03e1c9c9a312a6995252e3f5df1c8998d8752dfbac30c29baa85b",
+  "compatibility_validation": "compatibility_validation.json",
+  "startup_support": {
+    "name": "startup_support",
+    "type": "weld",
+    "body1": "world",
+    "body2": "pelvis",
+    "active_by_default": false,
+    "relative_pose": [
+      0,
+      0,
+      0.8,
+      1,
+      0,
+      0,
+      0
+    ],
+    "runtime_behavior": "Only enabled for initialization support. Runtime adjusts relative pose to the chosen feet-above-ground pose; release disables the constraint. Body mass/inertia and free joint are unchanged."
+  },
+  "sources": [
+    {
+      "path": "unitree_rl_mjlab/src/assets/robots/unitree_g1/xmls/g1_cane_v4.xml",
+      "sha256": "408cdf6c080debba2575f2cb27bda9281d27b3216bb6dffa0bb6bc0e7b73d558"
+    },
+    {
+      "path": "unitree_rl_mjlab/src/assets/robots/unitree_g1/g1_constants.py",
+      "sha256": "136b59af97082a74fd3a2a4250bc2e290b3ba6a26533b1492be52114dd844c5d"
+    },
+    {
+      "path": "unitree_rl_mjlab/logs/rsl_rl/g1_cane_terrain_v6/2026-12-03_09-04-14/params/env.yaml",
+      "sha256": "0902006e21c9c3703d7a8d087ca2d1bb27239e0b0065bf360c113d35a920801e"
+    },
+    {
+      "path": "unitree_sdk2_python/deploy_g1/policy_contract.json",
+      "sha256": "b4fe837b33ec01075b7bd8a61bfd09ef3a42ab8640d694fa55e5d20c5717812f"
+    },
+    {
+      "path": "unitree_rl_mjlab/src/tasks/cane_terrain_v4/robot.py",
+      "sha256": "0b166b0946a5a034b04186ad0ee888ad0d2e78789c4d6ae45647bf377c2e278a"
+    },
+    {
+      "path": "unitree_rl_mjlab/src/tasks/cane_terrain_v3/robot.py",
+      "sha256": "5c0a319cb3976efb8f602c57df15dacc33da739d0a173c2a5d613f4452b7bf1f"
+    }
+  ],
+  "scope": "Nominal training robot only, on an added flat ground. No physical robot connection.",
+  "actuator_mode": "SDK ordered unit-gear torque motors; the simulator applies q/PD exactly once.",
+  "nominal_physics_dt": 0.005,
+  "integrator": "implicitfast",
+  "keyframe": "default",
+  "root_body": "pelvis",
+  "pelvis_imu_site": "imu_in_pelvis",
+  "pelvis_gyro_sensor": "imu_ang_vel",
+  "pelvis_accel_sensor": "imu_lin_acc",
+  "pelvis_quat_sensor": "imu_quat",
+  "default_root_position": [
+    0,
+    0,
+    0.8
+  ],
+  "joints": [
+    {
+      "sdk_index": 0,
+      "joint": "left_hip_pitch_joint",
+      "joint_id": 1,
+      "actuator_id": 0,
+      "training_actuator_id": 10,
+      "qpos_address": 7,
+      "dof_address": 6,
+      "default_q": -0.1,
+      "nominal_kp": 40.17923863450712,
+      "nominal_kd": 2.557889775413375,
+      "armature": 0.01017752004132231,
+      "force_range": [
+        -88.0,
+        88.0
+      ]
+    },
+    {
+      "sdk_index": 1,
+      "joint": "left_hip_roll_joint",
+      "joint_id": 2,
+      "actuator_id": 1,
+      "training_actuator_id": 15,
+      "qpos_address": 8,
+      "dof_address": 7,
+      "default_q": 0.0,
+      "nominal_kp": 99.09842777666111,
+      "nominal_kd": 6.308801853496639,
+      "armature": 0.025101924999999997,
+      "force_range": [
+        -139.0,
+        139.0
+      ]
+    },
+    {
+      "sdk_index": 2,
+      "joint": "left_hip_yaw_joint",
+      "joint_id": 3,
+      "actuator_id": 2,
+      "training_actuator_id": 11,
+      "qpos_address": 9,
+      "dof_address": 8,
+      "default_q": 0.0,
+      "nominal_kp": 40.17923863450712,
+      "nominal_kd": 2.557889775413375,
+      "armature": 0.01017752004132231,
+      "force_range": [
+        -88.0,
+        88.0
+      ]
+    },
+    {
+      "sdk_index": 3,
+      "joint": "left_knee_joint",
+      "joint_id": 4,
+      "actuator_id": 3,
+      "training_actuator_id": 16,
+      "qpos_address": 10,
+      "dof_address": 9,
+      "default_q": 0.3,
+      "nominal_kp": 99.09842777666111,
+      "nominal_kd": 6.308801853496639,
+      "armature": 0.025101924999999997,
+      "force_range": [
+        -139.0,
+        139.0
+      ]
+    },
+    {
+      "sdk_index": 4,
+      "joint": "left_ankle_pitch_joint",
+      "joint_id": 5,
+      "actuator_id": 4,
+      "training_actuator_id": 25,
+      "qpos_address": 11,
+      "dof_address": 10,
+      "default_q": -0.2,
+      "nominal_kp": 28.50124619574858,
+      "nominal_kd": 1.814445686584846,
+      "armature": 0.00721945,
+      "force_range": [
+        -50.0,
+        50.0
+      ]
+    },
+    {
+      "sdk_index": 5,
+      "joint": "left_ankle_roll_joint",
+      "joint_id": 6,
+      "actuator_id": 5,
+      "training_actuator_id": 26,
+      "qpos_address": 12,
+      "dof_address": 11,
+      "default_q": 0.0,
+      "nominal_kp": 28.50124619574858,
+      "nominal_kd": 1.814445686584846,
+      "armature": 0.00721945,
+      "force_range": [
+        -50.0,
+        50.0
+      ]
+    },
+    {
+      "sdk_index": 6,
+      "joint": "right_hip_pitch_joint",
+      "joint_id": 7,
+      "actuator_id": 6,
+      "training_actuator_id": 12,
+      "qpos_address": 13,
+      "dof_address": 12,
+      "default_q": -0.1,
+      "nominal_kp": 40.17923863450712,
+      "nominal_kd": 2.557889775413375,
+      "armature": 0.01017752004132231,
+      "force_range": [
+        -88.0,
+        88.0
+      ]
+    },
+    {
+      "sdk_index": 7,
+      "joint": "right_hip_roll_joint",
+      "joint_id": 8,
+      "actuator_id": 7,
+      "training_actuator_id": 17,
+      "qpos_address": 14,
+      "dof_address": 13,
+      "default_q": 0.0,
+      "nominal_kp": 99.09842777666111,
+      "nominal_kd": 6.308801853496639,
+      "armature": 0.025101924999999997,
+      "force_range": [
+        -139.0,
+        139.0
+      ]
+    },
+    {
+      "sdk_index": 8,
+      "joint": "right_hip_yaw_joint",
+      "joint_id": 9,
+      "actuator_id": 8,
+      "training_actuator_id": 13,
+      "qpos_address": 15,
+      "dof_address": 14,
+      "default_q": 0.0,
+      "nominal_kp": 40.17923863450712,
+      "nominal_kd": 2.557889775413375,
+      "armature": 0.01017752004132231,
+      "force_range": [
+        -88.0,
+        88.0
+      ]
+    },
+    {
+      "sdk_index": 9,
+      "joint": "right_knee_joint",
+      "joint_id": 10,
+      "actuator_id": 9,
+      "training_actuator_id": 18,
+      "qpos_address": 16,
+      "dof_address": 15,
+      "default_q": 0.3,
+      "nominal_kp": 99.09842777666111,
+      "nominal_kd": 6.308801853496639,
+      "armature": 0.025101924999999997,
+      "force_range": [
+        -139.0,
+        139.0
+      ]
+    },
+    {
+      "sdk_index": 10,
+      "joint": "right_ankle_pitch_joint",
+      "joint_id": 11,
+      "actuator_id": 10,
+      "training_actuator_id": 27,
+      "qpos_address": 17,
+      "dof_address": 16,
+      "default_q": -0.2,
+      "nominal_kp": 28.50124619574858,
+      "nominal_kd": 1.814445686584846,
+      "armature": 0.00721945,
+      "force_range": [
+        -50.0,
+        50.0
+      ]
+    },
+    {
+      "sdk_index": 11,
+      "joint": "right_ankle_roll_joint",
+      "joint_id": 12,
+      "actuator_id": 11,
+      "training_actuator_id": 28,
+      "qpos_address": 18,
+      "dof_address": 17,
+      "default_q": 0.0,
+      "nominal_kp": 28.50124619574858,
+      "nominal_kd": 1.814445686584846,
+      "armature": 0.00721945,
+      "force_range": [
+        -50.0,
+        50.0
+      ]
+    },
+    {
+      "sdk_index": 12,
+      "joint": "waist_yaw_joint",
+      "joint_id": 13,
+      "actuator_id": 12,
+      "training_actuator_id": 14,
+      "qpos_address": 19,
+      "dof_address": 18,
+      "default_q": 0.0,
+      "nominal_kp": 40.17923863450712,
+      "nominal_kd": 2.557889775413375,
+      "armature": 0.01017752004132231,
+      "force_range": [
+        -88.0,
+        88.0
+      ]
+    },
+    {
+      "sdk_index": 13,
+      "joint": "waist_roll_joint",
+      "joint_id": 14,
+      "actuator_id": 13,
+      "training_actuator_id": 23,
+      "qpos_address": 20,
+      "dof_address": 19,
+      "default_q": 0.0,
+      "nominal_kp": 28.50124619574858,
+      "nominal_kd": 1.814445686584846,
+      "armature": 0.00721945,
+      "force_range": [
+        -50.0,
+        50.0
+      ]
+    },
+    {
+      "sdk_index": 14,
+      "joint": "waist_pitch_joint",
+      "joint_id": 15,
+      "actuator_id": 14,
+      "training_actuator_id": 24,
+      "qpos_address": 21,
+      "dof_address": 20,
+      "default_q": 0.0,
+      "nominal_kp": 28.50124619574858,
+      "nominal_kd": 1.814445686584846,
+      "armature": 0.00721945,
+      "force_range": [
+        -50.0,
+        50.0
+      ]
+    },
+    {
+      "sdk_index": 15,
+      "joint": "left_shoulder_pitch_joint",
+      "joint_id": 16,
+      "actuator_id": 15,
+      "training_actuator_id": 0,
+      "qpos_address": 22,
+      "dof_address": 21,
+      "default_q": 0.35,
+      "nominal_kp": 14.25062309787429,
+      "nominal_kd": 0.907222843292423,
+      "armature": 0.003609725,
+      "force_range": [
+        -25.0,
+        25.0
+      ]
+    },
+    {
+      "sdk_index": 16,
+      "joint": "left_shoulder_roll_joint",
+      "joint_id": 17,
+      "actuator_id": 16,
+      "training_actuator_id": 1,
+      "qpos_address": 23,
+      "dof_address": 22,
+      "default_q": 0.18,
+      "nominal_kp": 14.25062309787429,
+      "nominal_kd": 0.907222843292423,
+      "armature": 0.003609725,
+      "force_range": [
+        -25.0,
+        25.0
+      ]
+    },
+    {
+      "sdk_index": 17,
+      "joint": "left_shoulder_yaw_joint",
+      "joint_id": 18,
+      "actuator_id": 17,
+      "training_actuator_id": 2,
+      "qpos_address": 24,
+      "dof_address": 23,
+      "default_q": 0.0,
+      "nominal_kp": 14.25062309787429,
+      "nominal_kd": 0.907222843292423,
+      "armature": 0.003609725,
+      "force_range": [
+        -25.0,
+        25.0
+      ]
+    },
+    {
+      "sdk_index": 18,
+      "joint": "left_elbow_joint",
+      "joint_id": 19,
+      "actuator_id": 18,
+      "training_actuator_id": 3,
+      "qpos_address": 25,
+      "dof_address": 24,
+      "default_q": 0.87,
+      "nominal_kp": 14.25062309787429,
+      "nominal_kd": 0.907222843292423,
+      "armature": 0.003609725,
+      "force_range": [
+        -25.0,
+        25.0
+      ]
+    },
+    {
+      "sdk_index": 19,
+      "joint": "left_wrist_roll_joint",
+      "joint_id": 20,
+      "actuator_id": 19,
+      "training_actuator_id": 4,
+      "qpos_address": 26,
+      "dof_address": 25,
+      "default_q": 0.0,
+      "nominal_kp": 14.25062309787429,
+      "nominal_kd": 0.907222843292423,
+      "armature": 0.003609725,
+      "force_range": [
+        -25.0,
+        25.0
+      ]
+    },
+    {
+      "sdk_index": 20,
+      "joint": "left_wrist_pitch_joint",
+      "joint_id": 21,
+      "actuator_id": 20,
+      "training_actuator_id": 19,
+      "qpos_address": 27,
+      "dof_address": 26,
+      "default_q": 0.0,
+      "nominal_kp": 16.77832748089279,
+      "nominal_kd": 1.06814150219,
+      "armature": 0.00425,
+      "force_range": [
+        -5.0,
+        5.0
+      ]
+    },
+    {
+      "sdk_index": 21,
+      "joint": "left_wrist_yaw_joint",
+      "joint_id": 22,
+      "actuator_id": 21,
+      "training_actuator_id": 20,
+      "qpos_address": 28,
+      "dof_address": 27,
+      "default_q": 0.0,
+      "nominal_kp": 16.77832748089279,
+      "nominal_kd": 1.06814150219,
+      "armature": 0.00425,
+      "force_range": [
+        -5.0,
+        5.0
+      ]
+    },
+    {
+      "sdk_index": 22,
+      "joint": "right_shoulder_pitch_joint",
+      "joint_id": 23,
+      "actuator_id": 22,
+      "training_actuator_id": 5,
+      "qpos_address": 29,
+      "dof_address": 28,
+      "default_q": 0.0,
+      "nominal_kp": 14.25062309787429,
+      "nominal_kd": 0.907222843292423,
+      "armature": 0.003609725,
+      "force_range": [
+        -25.0,
+        25.0
+      ]
+    },
+    {
+      "sdk_index": 23,
+      "joint": "right_shoulder_roll_joint",
+      "joint_id": 24,
+      "actuator_id": 23,
+      "training_actuator_id": 6,
+      "qpos_address": 30,
+      "dof_address": 29,
+      "default_q": -0.18,
+      "nominal_kp": 14.25062309787429,
+      "nominal_kd": 0.907222843292423,
+      "armature": 0.003609725,
+      "force_range": [
+        -25.0,
+        25.0
+      ]
+    },
+    {
+      "sdk_index": 24,
+      "joint": "right_shoulder_yaw_joint",
+      "joint_id": 25,
+      "actuator_id": 24,
+      "training_actuator_id": 7,
+      "qpos_address": 31,
+      "dof_address": 30,
+      "default_q": 0.55,
+      "nominal_kp": 14.25062309787429,
+      "nominal_kd": 0.907222843292423,
+      "armature": 0.003609725,
+      "force_range": [
+        -25.0,
+        25.0
+      ]
+    },
+    {
+      "sdk_index": 25,
+      "joint": "right_elbow_joint",
+      "joint_id": 26,
+      "actuator_id": 25,
+      "training_actuator_id": 8,
+      "qpos_address": 32,
+      "dof_address": 31,
+      "default_q": 0.769,
+      "nominal_kp": 14.25062309787429,
+      "nominal_kd": 0.907222843292423,
+      "armature": 0.003609725,
+      "force_range": [
+        -25.0,
+        25.0
+      ]
+    },
+    {
+      "sdk_index": 26,
+      "joint": "right_wrist_roll_joint",
+      "joint_id": 27,
+      "actuator_id": 26,
+      "training_actuator_id": 9,
+      "qpos_address": 33,
+      "dof_address": 32,
+      "default_q": 0.0,
+      "nominal_kp": 14.25062309787429,
+      "nominal_kd": 0.907222843292423,
+      "armature": 0.003609725,
+      "force_range": [
+        -25.0,
+        25.0
+      ]
+    },
+    {
+      "sdk_index": 27,
+      "joint": "right_wrist_pitch_joint",
+      "joint_id": 28,
+      "actuator_id": 27,
+      "training_actuator_id": 21,
+      "qpos_address": 34,
+      "dof_address": 33,
+      "default_q": 0.0,
+      "nominal_kp": 16.77832748089279,
+      "nominal_kd": 1.06814150219,
+      "armature": 0.00425,
+      "force_range": [
+        -5.0,
+        5.0
+      ]
+    },
+    {
+      "sdk_index": 28,
+      "joint": "right_wrist_yaw_joint",
+      "joint_id": 29,
+      "actuator_id": 28,
+      "training_actuator_id": 22,
+      "qpos_address": 35,
+      "dof_address": 34,
+      "default_q": 0.0,
+      "nominal_kp": 16.77832748089279,
+      "nominal_kd": 1.06814150219,
+      "armature": 0.00425,
+      "force_range": [
+        -5.0,
+        5.0
+      ]
+    }
+  ],
+  "meshes": [
+    {
+      "path": "meshes/pelvis.STL",
+      "sha256": "5ba6bbc888e630550140d3c26763f10206da8c8bd30ed886b8ede41c61f57a31",
+      "bytes": 1060884
+    },
+    {
+      "path": "meshes/pelvis_contour_link.STL",
+      "sha256": "5cc5c2c7a312329e3feeb2b03d3fc09fc29705bd01864f6767e51be959662420",
+      "bytes": 1805184
+    },
+    {
+      "path": "meshes/left_hip_pitch_link.STL",
+      "sha256": "4725168105ee768ee31638ef22b53f6be2d7641bfd7cfefe803488d884776fa4",
+      "bytes": 181684
+    },
+    {
+      "path": "meshes/left_hip_roll_link.STL",
+      "sha256": "91f25922ee8a7c3152790051bebad17b4d9cd243569c38fe340285ff93a97acf",
+      "bytes": 192184
+    },
+    {
+      "path": "meshes/left_hip_yaw_link.STL",
+      "sha256": "a16d88aa6ddac8083aa7ad55ed317bea44b1fa003d314fba88965b7ed0f3b55b",
+      "bytes": 296284
+    },
+    {
+      "path": "meshes/left_knee_link.STL",
+      "sha256": "8d92b9e3d3a636761150bb8025e32514c4602b91c7028d523ee42b3e632de477",
+      "bytes": 854884
+    },
+    {
+      "path": "meshes/left_ankle_pitch_link.STL",
+      "sha256": "d49e3abc6f5b12e532062cd575b87b5ef40cd2a3fc18f54a1ca5bba4f773d51d",
+      "bytes": 71184
+    },
+    {
+      "path": "meshes/left_ankle_roll_link.STL",
+      "sha256": "c4092af943141d4d9f74232f3cfa345afc6565f46a077793b8ae0e68b39dc33f",
+      "bytes": 653384
+    },
+    {
+      "path": "meshes/right_hip_pitch_link.STL",
+      "sha256": "e4f3c99d7f4a7d34eadbef9461fc66e3486cb5442db1ec50c86317d459f1a9c6",
+      "bytes": 181284
+    },
+    {
+      "path": "meshes/right_hip_roll_link.STL",
+      "sha256": "4c254ef66a356f492947f360dd931965477b631e3fcc841f91ccc46d945d54f6",
+      "bytes": 192684
+    },
+    {
+      "path": "meshes/right_hip_yaw_link.STL",
+      "sha256": "e479c2936ca2057e9eb2f7dff6c189b7419d7b8484dea0b298cbb36a2a6aa668",
+      "bytes": 296284
+    },
+    {
+      "path": "meshes/right_knee_link.STL",
+      "sha256": "63c4008449c9bbe701a6e2b557b7a252e90cf3a5abcf54cee46862b9a69f8ec8",
+      "bytes": 852284
+    },
+    {
+      "path": "meshes/right_ankle_pitch_link.STL",
+      "sha256": "15be426539ec1be70246d4d82a168806db64a41301af8b35c197a33348c787a9",
+      "bytes": 71184
+    },
+    {
+      "path": "meshes/right_ankle_roll_link.STL",
+      "sha256": "4b66222ea56653e627711b56d0a8949b4920da5df091da0ceb343f54e884e3a5",
+      "bytes": 653784
+    },
+    {
+      "path": "meshes/waist_yaw_link_rev_1_0.STL",
+      "sha256": "ec6db442b11f25eed898b5add07940c85d804f300de24dcbd264ccd8be7d554c",
+      "bytes": 619984
+    },
+    {
+      "path": "meshes/waist_roll_link_rev_1_0.STL",
+      "sha256": "b67c347a05abc3e8ddae600d98a082bee273bb39f8e651647708b0a7140a8a97",
+      "bytes": 85884
+    },
+    {
+      "path": "meshes/torso_link_rev_1_0.STL",
+      "sha256": "11ddb46f2098efbbd8816b1d65893632d8e78be936376c7cdcd6771899ccc723",
+      "bytes": 2570584
+    },
+    {
+      "path": "meshes/logo_link.STL",
+      "sha256": "8571a0a19bc4916fa55f91449f51d5fdefd751000054865a842449429d5f155b",
+      "bytes": 243384
+    },
+    {
+      "path": "meshes/head_link.STL",
+      "sha256": "005fb67fbd3eff94aa8bf4a6e83238174e9f91b6721f7111594322f223724411",
+      "bytes": 932784
+    },
+    {
+      "path": "meshes/left_shoulder_pitch_link.STL",
+      "sha256": "f0d1cfd02fcf0d42f95e678eeca33da3afbcc366ffba5c052847773ec4f31d52",
+      "bytes": 176784
+    },
+    {
+      "path": "meshes/left_shoulder_roll_link.STL",
+      "sha256": "fb9df21687773522598dc384f1a2945c7519f11cbc8bd372a49170316d6eee88",
+      "bytes": 400284
+    },
+    {
+      "path": "meshes/left_shoulder_yaw_link.STL",
+      "sha256": "1aa97e9748e924336567992181f78c7cd0652fd52a4afcca3df6b2ef6f9e712e",
+      "bytes": 249184
+    },
+    {
+      "path": "meshes/left_elbow_link.STL",
+      "sha256": "fa752198accd104d5c4c3a01382e45165b944fbbc5acce085059223324e5bed3",
+      "bytes": 88784
+    },
+    {
+      "path": "meshes/left_wrist_roll_link.STL",
+      "sha256": "edc387c9a0ba8c2237e9b296d32531426fabeb6f53e58df45c76106bca74148c",
+      "bytes": 356184
+    },
+    {
+      "path": "meshes/left_wrist_pitch_link.STL",
+      "sha256": "b251d8e05047f695d0f536cd78c11973cfa4e78d08cfe82759336cc3471de3a9",
+      "bytes": 85984
+    },
+    {
+      "path": "meshes/left_wrist_yaw_link.STL",
+      "sha256": "83f8fb3a726bf9613d65dd14f0f447cb918c3c95b3938042a0c9c09749267d3b",
+      "bytes": 318684
+    },
+    {
+      "path": "meshes/right_shoulder_pitch_link.STL",
+      "sha256": "24cdb387e0128dfe602770a81c56cdce3a0181d34d039a11d1aaf8819b7b8c02",
+      "bytes": 176784
+    },
+    {
+      "path": "meshes/right_shoulder_roll_link.STL",
+      "sha256": "962b97c48f9ce9e8399f45dd9522e0865d19aa9fd299406b2d475a8fc4a53e81",
+      "bytes": 401884
+    },
+    {
+      "path": "meshes/right_shoulder_yaw_link.STL",
+      "sha256": "a0b76489271da0c72461a344c9ffb0f0c6e64f019ea5014c1624886c442a2fe5",
+      "bytes": 249984
+    },
+    {
+      "path": "meshes/right_elbow_link.STL",
+      "sha256": "1be925d7aa268bb8fddf5362b9173066890c7d32092c05638608126e59d1e2ab",
+      "bytes": 88784
+    },
+    {
+      "path": "meshes/right_wrist_roll_link.STL",
+      "sha256": "a7ee9212ff5b94d6cb7f52bb1bbf3f352194d5b598acff74f4c77d340c5b344f",
+      "bytes": 356084
+    },
+    {
+      "path": "meshes/right_wrist_pitch_link.STL",
+      "sha256": "d22f8f3b3127f15a63e5be1ee273cd5075786c3142f1c3d9f76cbf43d2a26477",
+      "bytes": 79584
+    },
+    {
+      "path": "meshes/right_wrist_yaw_link.STL",
+      "sha256": "bc9dece2d12509707e0057ba2e48df8f3d56db0c79410212963a25e8a50f61a6",
+      "bytes": 341484
+    }
+  ],
+  "mesh_count": 33,
+  "mesh_total_bytes": 15186272,
+  "removed_reward_only_geoms": [
+    "left_foot_reward_probe",
+    "right_foot_reward_probe"
+  ],
+  "comparison_max_absolute_errors": {
+    "body_mass": 0.0,
+    "body_inertia": 0.0,
+    "body_pos": 0.0,
+    "body_quat": 0.0,
+    "body_ipos": 0.0,
+    "body_iquat": 0.0,
+    "dof_armature": 0.0,
+    "dof_damping": 0.0,
+    "dof_frictionloss": 0.0,
+    "jnt_range": 0.0,
+    "jnt_axis": 0.0,
+    "jnt_pos": 0.0,
+    "geom_pos": 0.0,
+    "geom_quat": 0.0,
+    "geom_size": 0.0,
+    "geom_contype": 0.0,
+    "geom_conaffinity": 0.0,
+    "geom_condim": 0.0,
+    "geom_priority": 0.0,
+    "geom_friction": 0.0,
+    "geom_solref": 0.0,
+    "geom_solimp": 0.0,
+    "geom_margin": 0.0,
+    "geom_gap": 0.0
+  },
+  "torso_mass_kg": 7.818,
+  "total_robot_mass_kg": 33.23058738444444,
+  "licenses": [
+    {
+      "project": "unitree_rl_mjlab",
+      "url": "https://github.com/unitreerobotics/unitree_rl_mjlab",
+      "license_url": "https://raw.githubusercontent.com/unitreerobotics/unitree_rl_mjlab/main/LICENSE",
+      "license": "Apache-2.0",
+      "copy": "LICENSE.unitree_rl_mjlab"
+    },
+    {
+      "project": "unitree_ros G1 model/mesh upstream",
+      "url": "https://github.com/unitreerobotics/unitree_ros",
+      "license_url": "https://raw.githubusercontent.com/unitreerobotics/unitree_ros/master/LICENSE",
+      "license": "BSD-3-Clause",
+      "copy": "LICENSE.unitree_ros"
+    }
+  ],
+  "limitations": [
+    "Not a calibrated digital twin: parallel waist/ankle linkage, motor electromechanics, friction, flex and thermal/current limits are approximated.",
+    "Training random PD, encoder bias and target delay are runtime effects and are not baked into this nominal asset.",
+    "CPU MuJoCo is not mjlab Warp; exact numerical trajectory equality is not promised.",
+    "Flat floor is added; the original training terrain curriculum and rewards are absent.",
+    "Source run ccd_iterations=50 is omitted for MuJoCo3.2.3 compatibility; multiccd remains disabled."
+  ]
+}

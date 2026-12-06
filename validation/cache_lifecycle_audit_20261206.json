@@ -1,0 +1,169 @@
+{
+  "date": "2026-12-06",
+  "result": "PASS",
+  "physical_robot_connected": false,
+  "DDS_initialized": false,
+  "scope": "Synthetic physical-unit inputs with previous raw action from the original checkpoint. No simulator, DDS or robot.",
+  "reference": {
+    "steps": 480,
+    "reset_at": [
+      0,
+      137,
+      319
+    ],
+    "max_absolute_errors": {
+      "gravity": 5.960464477539063e-08,
+      "frame": 0.0,
+      "history": 0.0,
+      "independent_cache_before": 0.0,
+      "memory_lags": 0.0,
+      "gru_input_lag_order": 0.0,
+      "cache_shift_and_append": 0.0,
+      "actor_vs_jit_actions": 0.0,
+      "actor_vs_jit_cache": 0.0,
+      "actor_vs_jit_h": 0.0,
+      "actor_vs_jit_height": 0.0
+    },
+    "cache_memory_indices": [
+      0,
+      10,
+      20,
+      30,
+      40,
+      50,
+      60,
+      70,
+      80
+    ],
+    "actor_frame_indices": [
+      11,
+      10,
+      9
+    ],
+    "shape": {
+      "obs": [
+        1,
+        1164
+      ],
+      "cache": [
+        1,
+        90,
+        55
+      ],
+      "h": [
+        1,
+        1,
+        350
+      ],
+      "height": [
+        1,
+        160
+      ]
+    },
+    "replay": "g1_frequency_results/cache_lifecycle_replay_20261206.npz",
+    "replay_sha256": "a3c69f459be88042466952a33e92679f347307767d19ad1f0bb9541e71283cea",
+    "checkpoint_sha256": "5088a79a14fe0567766988df51fe0b9cf29d578702d8f6baa348f5c49347edcf",
+    "replay_included_in_deployment_repository": false
+  },
+  "onnx_max_absolute_errors": {
+    "onnx_before_cache": 1.7881393432617188e-06,
+    "onnx_before_h": 1.4081597328186035e-06,
+    "onnx_before_height": 2.086162567138672e-07,
+    "onnx_actions": 2.86102294921875e-06,
+    "onnx_after_cache": 1.7881393432617188e-06,
+    "onnx_after_h": 1.4081597328186035e-06,
+    "onnx_after_height": 2.086162567138672e-07,
+    "onnx_cache_shift": 0.0
+  },
+  "input_output_alias_checks": 1440,
+  "observations_not_mutated": true,
+  "snapshots_are_independent_copies": true,
+  "snapshot_roundtrip_steps": [
+    0,
+    91,
+    136,
+    137,
+    318,
+    319,
+    479
+  ],
+  "offline_snapshot_next_step_bit_exact": [
+    0,
+    91,
+    137,
+    319
+  ],
+  "model_sha256": "6b4c83afdf290674c9bca6a6057923c86523aa525d3d805d3883e6776eecfa75",
+  "source_sha256": {
+    "cane_policy.py": "ce080a2fd4d5f5b751b830401b5ad095e98c5ca59406d10c17049f2b1beceb8d",
+    "control_runtime.py": "54f555fb3c66b2a6801f788f50c9e71dde9139723f6918de46036f6dd32e4b9f"
+  },
+  "audit_script_sha256": "bfcefcff624baebf54926317c7328837f5ee0a7ea4dee2fe949682182a4d9239",
+  "limitations": [
+    "This trace does not model robot dynamics or prove hardware stability.",
+    "Cache advances per 50 Hz policy iteration, including repeated still-fresh LowState samples.",
+    "NPZ diagnostic snapshot is not a safe live resume point; model weights and robot physical time must match for offline replay."
+  ],
+  "artifact_kind": "offline_synthetic_validation_evidence",
+  "physical_dynamics_simulated": false,
+  "model_file": "models/policy_model_20000.onnx",
+  "audit_script": "g1_frequency_results/cache_lifecycle_audit_20261206.py",
+  "observation_frame_slices_start_inclusive_end_exclusive": {
+    "gyro": [
+      0,
+      3
+    ],
+    "projected_gravity": [
+      3,
+      6
+    ],
+    "commands_vx_vy_wz_waist_yaw": [
+      6,
+      10
+    ],
+    "joint_position_minus_default": [
+      10,
+      39
+    ],
+    "joint_velocity": [
+      39,
+      68
+    ],
+    "previous_raw_action": [
+      68,
+      97
+    ]
+  },
+  "history_order": "12 complete 97D frames, oldest to newest; first frame fills all 12 frames.",
+  "post_velocity_integration_review": {
+    "date": "2026-12-06",
+    "result": "PASS",
+    "method": "Independent control_runtime.py diff review against fa35a2a and actual ONNX control_worker lifecycle rerun with synthetic states and deterministic clock.",
+    "DDS_initialized": false,
+    "physical_robot_connected": false,
+    "audited_source_sha256": {
+      "cane_policy.py": "ce080a2fd4d5f5b751b830401b5ad095e98c5ca59406d10c17049f2b1beceb8d",
+      "control_runtime.py": "be705a1b7ab87f5d07270ff8148820ae89eb21d90142c9d8200d0eb47d09b53f",
+      "g1_cane_controller.py": "162237d3503fefa97f0ea0d2cc24172e1909107dd52c2244fab5d1d1989812ad",
+      "policy_log.py": "26565a554822ad46d274d89a20abfeac1c59dab17ded1c8bdb74cf75ffc46eb6"
+    },
+    "cane_path": "Unchanged: 1164D input, 12-frame history, CanePolicy, cache/h/height before and after logs. Velocity-only branches use 98D input and no recurrent state.",
+    "unchanged_lifecycle": [
+      "save before reset",
+      "history append once per inference",
+      "previous raw action update",
+      "entry and exit reset",
+      "emergency inference discard"
+    ],
+    "actual_policy_calls": 24,
+    "history_appends": 24,
+    "saved_snapshots_validated": 8,
+    "scenario_results": {
+      "normal_exit_reentry": "PASS",
+      "reused_state": "PASS",
+      "state_stall_to_watchdog": "PASS",
+      "emergency_during_inference": "PASS"
+    },
+    "lifecycle_report": "worker_cache_lifecycle_audit_20261206.json"
+  }
+}

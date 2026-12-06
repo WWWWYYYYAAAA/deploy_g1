@@ -10,7 +10,7 @@ import numpy as np
 import pytest
 
 import analyze_log
-from policy_log import encode_record
+from policy_log import decode_record, encode_record
 from raw_sdk_log import LOWCMD_SIZE, LOWSTATE_SIZE
 from runtime_log import encode_send_record, encode_state_record
 
@@ -179,3 +179,17 @@ def test_module_has_no_sdk_or_model_imports():
         elif isinstance(node,ast.ImportFrom):
             names.append(node.module or "")
     assert not any(name.startswith(("unitree", "g1_cane_controller", "onnxruntime", "torch", "pickle")) for name in names)
+
+
+def test_velocity_timeline_accepts_three_commands_and_no_recurrent_memory(tmp_path, monkeypatch):
+    meta, arrays = decode_record(control(10.))
+    arrays["command"] = np.array([.2, 0., 0.], dtype=np.float32)
+    arrays["obs"] = np.zeros((1, 98), np.float32)
+    arrays = {k: v for k, v in arrays.items() if not k.startswith(("cache_", "h_", "height_"))}
+    prepare(tmp_path, monkeypatch, [record("policy", 1, "policy_step", encode_record(meta, arrays))])
+    result = analyze_log.analyze(tmp_path, tmp_path / "timeline.csv")
+    assert result["integrity"]["complete"]
+    with (tmp_path / "timeline.csv").open() as source:
+        row = next(csv.DictReader(source))
+    assert float(row["vx"]) == pytest.approx(.2)
+    assert row["waist"] == ""

@@ -334,7 +334,7 @@ class Analysis:
                    "max_tracking_error": _finite_peak(tracking_error) if tracking_error is not None else None,
                    "max_nominal_pd_torque": _finite_peak(pd_torque) if pd_torque is not None else None}
             for index, name in enumerate(("vx", "vy", "wz", "waist")):
-                row[name] = _scalar(command[index]) if command is not None else None
+                row[name] = _scalar(command[index]) if command is not None and index < command.size else None
             for name, value in (("q", arrays.get("q")), ("dq", arrays.get("dq")),
                                 ("target", arrays.get("target_q")), ("nominal_pd", pd_torque)):
                 for index in range(29):
@@ -377,7 +377,8 @@ class Analysis:
                           "source_records_read": dict(self.source_counts), "sequence_gaps": dict(self.gaps),
                           "sequence_order_errors": dict(self.order_errors), "recorder_sources": sources},
             "provenance": {key: self.metadata.get(key) for key in
-                           ("git_commit", "git_tracked_files_dirty", "model_sha256", "python", "architecture", "simulated")},
+                           ("git_commit", "git_tracked_files_dirty", "model_sha256", "python", "architecture",
+                            "simulated", "backend", "policy_profile", "dds_domain")},
             "counts_by_kind": dict(self.counts), "state_outcomes": dict(self.state_outcomes),
             "control_modes": dict(self.mode_counts), "mode_values": {"0":"DAMPING", "1":"DEFAULT", "2":"POLICY"},
             "rates": {name: value.result() for name, value in self.rates.items()},
