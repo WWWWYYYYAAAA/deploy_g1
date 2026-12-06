@@ -371,7 +371,7 @@
     5.0
   ],
   "control_dt": 0.02,
-  "lowcmd_dt": 0.001,
+  "lowcmd_dt": 0.002,
   "training_physics_dt": 0.005,
   "training_decimation": 4,
   "observation": {

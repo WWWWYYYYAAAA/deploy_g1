@@ -1,0 +1,379 @@
+"""Offline regressions for 50 Hz command generation and the 500 Hz sender.
+
+No DDS participant is created and no robot command is transmitted.
+"""
+from dataclasses import replace
+import multiprocessing as mp
+from pathlib import Path
+import threading
+import time
+from types import SimpleNamespace
+
+import numpy as np
+import pytest
+
+import cane_policy
+import control_runtime as runtime
+import g1_cane_controller as controller
+from control_runtime import CommandGuard, SharedCommands
+from g1_cane_controller import DOWN, L2, Mode, RobotState, UP
+
+
+@pytest.fixture
+def commands():
+    value = SharedCommands(mp.get_context("spawn"))
+    yield value
+    value.errors.close()
+
+
+@pytest.fixture
+def contract():
+    return controller.load_contract(Path(__file__).with_name("policy_contract.json"))
+
+
+def status(now=10., keys=0):
+    return SimpleNamespace(keys=keys, received=now, mode_machine=5)
+
+
+def publish(commands, now=10., value=.1, mode=Mode.POLICY, generation=None):
+    if generation is None:
+        generation = commands.emergency_generation.value
+    commands.publish(
+        np.full(29, value, np.float32), np.full(29, 40., np.float32),
+        np.full(29, 2., np.float32), mode=mode, epoch=2,
+        generation=generation, sampled=now, produced=now,
+        model_count=7, infer_seconds=.001,
+    )
+    return commands.read(None)
+
+
+def assert_damping(command):
+    assert command.mode == Mode.DAMPING
+    np.testing.assert_array_equal(command.q, np.zeros(29))
+    np.testing.assert_array_equal(command.kp, np.zeros(29))
+    np.testing.assert_array_equal(command.kd, np.full(29, 3.))
+
+
+def test_command_snapshot_is_immutable_and_preserves_metadata(commands):
+    assert commands.read(None) is None
+    first = publish(commands)
+    assert (first.mode, first.epoch, first.generation) == (Mode.POLICY, 2, 0)
+    assert (first.sampled, first.produced, first.model_count, first.infer_seconds) == (10., 10., 7, .001)
+    for field, value in (("q", .1), ("kp", 40.), ("kd", 2.)):
+        data = getattr(first, field)
+        np.testing.assert_array_equal(data, np.full(29, value, np.float32))
+        assert not data.flags.writeable
+        with pytest.raises(ValueError):
+            data[0] = 99.
+    assert commands.read(first) is first
+    second = publish(commands, now=10.02, value=.2)
+    assert second.sequence > first.sequence
+    assert commands.read(first).sequence == second.sequence
+    np.testing.assert_array_equal(first.q, np.full(29, .1, np.float32))
+
+
+def test_stalled_command_writer_cannot_block_sender(commands):
+    previous = publish(commands)
+    acquired, release = threading.Event(), threading.Event()
+
+    def holder():
+        with commands.data.get_lock():
+            acquired.set()
+            release.wait(2.)
+
+    thread = threading.Thread(target=holder)
+    thread.start()
+    assert acquired.wait(1.)
+    try:
+        started = time.monotonic()
+        assert commands.read(previous) is previous
+        assert time.monotonic() - started < .1
+    finally:
+        release.set()
+        thread.join(2.)
+
+
+@pytest.mark.parametrize("fault", ("q_nan", "kp_inf", "wrong_shape", "invalid_timestamp"))
+def test_invalid_control_output_cannot_replace_last_complete_command(commands, fault):
+    previous = publish(commands)
+    q, kp, kd = (np.array(value, copy=True) for value in (previous.q, previous.kp, previous.kd))
+    produced = 10.02
+    if fault == "q_nan":
+        q[0] = np.nan
+    elif fault == "kp_inf":
+        kp[1] = np.inf
+    elif fault == "wrong_shape":
+        kd = kd[:28]
+    else:
+        produced = np.nan
+    with pytest.raises(ValueError):
+        commands.publish(q, kp, kd, mode=Mode.POLICY, epoch=2, generation=0,
+                         sampled=10.02, produced=produced)
+    assert commands.read(previous) is previous
+
+
+def test_sender_status_reads_only_fresh_scalar_fields_without_waiting_for_receiver(contract):
+    states = controller.SharedRobotState(mp.get_context("spawn"))
+    sample = RobotState(np.array(contract["default_joint_pos"], np.float32),
+                        np.zeros(29, np.float32), np.array([1., 0., 0., 0.]),
+                        np.zeros(3), L2 | DOWN, (0., 0., 0.), 10.)
+    states.publish(sample)
+    previous = states.read_status(None)
+    assert previous.keys == L2 | DOWN and previous.received == 10.
+    assert previous.mode_machine == 5 and previous.sequence == 1
+    assert not hasattr(previous, "q")
+    assert states.read_status(previous) is previous
+    # Independent full-state and scalar-state consumers cannot consume each
+    # other's update or change its original receiver timestamp.
+    assert states.read(None).received == 10.
+    acquired, release = threading.Event(), threading.Event()
+
+    def holder():
+        with states.data.get_lock():
+            acquired.set()
+            release.wait(2.)
+
+    thread = threading.Thread(target=holder)
+    thread.start()
+    assert acquired.wait(1.)
+    try:
+        started = time.monotonic()
+        assert states.read_status(previous) is previous
+        assert time.monotonic() - started < .1
+    finally:
+        release.set()
+        thread.join(2.)
+        states.errors.close()
+
+
+def test_ten_sender_ticks_hold_identical_position_pd_then_step_to_new_target(commands):
+    guard = CommandGuard(commands, damping_kd=3.)
+    first = publish(commands, value=.25)
+    for index in range(10):
+        now = 10. + index * .002
+        held = commands.read(first)
+        selected = guard.select(now, status(now), held, worker_ok=True)
+        assert selected is first
+        assert selected.q is first.q and selected.kp is first.kp and selected.kd is first.kd
+    second = publish(commands, now=10.02, value=-.5)
+    selected = guard.select(10.02, status(10.02), second, worker_ok=True)
+    assert selected is second
+    np.testing.assert_array_equal(selected.q, np.full(29, -.5, np.float32))
+    np.testing.assert_array_equal(first.q, np.full(29, .25, np.float32))
+
+
+@pytest.mark.parametrize("fault", (
+    "worker", "state_missing", "state_stale", "state_future", "command_missing",
+    "sample_stale", "sample_future", "produced_stale", "produced_future",
+))
+def test_sender_watchdogs_force_damping_without_inference(commands, fault):
+    guard = CommandGuard(commands, damping_kd=3.)
+    command, sensor = publish(commands), status()
+    if fault == "state_missing":
+        sensor = None
+    elif fault == "state_stale":
+        sensor.received = 9.89
+    elif fault == "state_future":
+        sensor.received = 10.01
+    elif fault == "command_missing":
+        command = None
+    elif fault == "sample_stale":
+        command = replace(command, sampled=9.89)
+    elif fault == "sample_future":
+        command = replace(command, sampled=10.01)
+    elif fault == "produced_stale":
+        command = replace(command, produced=9.89)
+    elif fault == "produced_future":
+        command = replace(command, produced=10.01)
+    assert_damping(guard.select(10., sensor, command, worker_ok=fault != "worker"))
+    generation = commands.emergency_generation.value
+    assert generation == 1
+    # A persistent fault is one emergency episode, not a new epoch each tick.
+    assert_damping(guard.select(10., sensor, command, worker_ok=fault != "worker"))
+    assert commands.emergency_generation.value == generation
+
+
+def test_released_down_cannot_reenable_late_old_generation_policy(commands):
+    guard = CommandGuard(commands, damping_kd=3.)
+    old = publish(commands)
+    assert guard.select(10., status(), old, worker_ok=True) is old
+    assert_damping(guard.select(10.002, status(10.002, L2 | DOWN), old, worker_ok=True))
+    generation = commands.emergency_generation.value
+    assert generation == old.generation + 1
+    late = publish(commands, now=10.004, value=.8, generation=old.generation)
+    assert_damping(guard.select(10.004, status(10.004), late, worker_ok=True))
+    assert commands.emergency_generation.value == generation
+    # The worker must have completed a damping round before acknowledging this
+    # generation; the sender need not observe every intermediate command.
+    commands.publish(np.zeros(29, np.float32), np.zeros(29, np.float32),
+                     np.full(29, 3., np.float32), mode=Mode.DAMPING, epoch=3,
+                     generation=generation, sampled=10.008, produced=10.008)
+    acknowledged = commands.read(None)
+    assert_damping(guard.select(10.008, status(10.008), acknowledged, worker_ok=True))
+    newer = publish(commands, now=10.01, value=.3, mode=Mode.DEFAULT, generation=generation)
+    assert guard.select(10.01, status(10.01), newer, worker_ok=True) is newer
+
+
+def run_worker(monkeypatch, commands, contract, frames, *, init_seconds=.04,
+               before_frame=None, during_infer=None, cache_dir=None):
+    """Exercise the actual worker loop with a spy model and deterministic clock."""
+    states = controller.SharedRobotState(mp.get_context("spawn"))
+    clock = SimpleNamespace(now=10., index=0)
+    snapshots, policies = [], []
+
+    class SpyPolicy:
+        def __init__(self, path):
+            self.observations, self.actions, self.memory_before = [], [], []
+            self.saved, self.reset_count = [], 0
+            self.reset()
+            policies.append(self)
+
+        def reset(self):
+            self.memory = 0
+            self.reset_count += 1
+
+        def infer(self, observation):
+            self.observations.append(observation.copy())
+            self.memory_before.append(self.memory)
+            self.memory += 1
+            action = np.arange(29, dtype=np.float32) + len(self.observations)
+            self.actions.append(action.copy())
+            if during_infer is not None:
+                during_infer(self, clock)
+            return action
+
+        def save_snapshot(self, path, **diagnostics):
+            self.saved.append((Path(path), self.memory, {
+                key: np.array(value, copy=True) for key, value in diagnostics.items()
+            }))
+
+    def supply_frame():
+        keys, q = frames[clock.index]
+        states.publish(RobotState(
+            np.array(q, dtype=np.float32), np.zeros(29, np.float32),
+            np.array([1., 0., 0., 0.], np.float32), np.zeros(3, np.float32),
+            keys, (.4, .5, -.2), clock.now,
+        ))
+        if before_frame is not None:
+            before_frame(clock.index, clock)
+
+    class Stop:
+        def is_set(self):
+            return clock.index >= len(frames)
+
+        def wait(self, duration):
+            snapshots.append(commands.read(None))
+            clock.index += 1
+            clock.now = 10. + clock.index * .02
+            if not self.is_set():
+                supply_frame()
+            return self.is_set()
+
+    commands.stop = Stop()
+    commands.enabled.set()
+    supply_frame()
+    monkeypatch.setattr(cane_policy, "CanePolicy", SpyPolicy)
+    monkeypatch.setattr(runtime.signal, "signal", lambda *args: None)
+    monkeypatch.setattr(runtime.time, "monotonic", lambda: clock.now)
+    try:
+        runtime.control_worker(commands, states, contract, init_seconds, 3.,
+                               (1., 1., 1.25), "unused.onnx", cache_dir)
+        assert commands.ready.is_set()
+        assert commands.failed.value == 0
+        assert commands.loops.value == len(frames)
+        assert all(command is not None for command in snapshots)
+    finally:
+        states.errors.close()
+    return snapshots, policies[0]
+
+
+def test_worker_initialization_updates_once_per_control_step_and_sender_only_holds(
+    commands, contract, monkeypatch,
+):
+    default = np.array(contract["default_joint_pos"], np.float32)
+    initial = default + np.linspace(-.2, .2, 29, dtype=np.float32)
+    frames = [(0, initial), (L2 | UP, initial), (0, default), (0, default), (0, default)]
+    snapshots, spy = run_worker(monkeypatch, commands, contract, frames)
+    assert [item.mode for item in snapshots] == [Mode.DAMPING] + [Mode.DEFAULT] * 4
+    np.testing.assert_allclose(snapshots[1].q, initial, atol=1e-7)
+    np.testing.assert_allclose(snapshots[2].q, (initial + default) / 2., atol=1e-7)
+    np.testing.assert_allclose(snapshots[3].q, default, atol=1e-7)
+    np.testing.assert_allclose(snapshots[1].kp, np.array(contract["stiffness"]) * 3., rtol=1e-6)
+    np.testing.assert_allclose(snapshots[1].kd, np.array(contract["damping"]) * 3., rtol=1e-6)
+    assert len(spy.observations) == 1  # Warmup only, no policy during initialization.
+    guard = CommandGuard(commands, damping_kd=3.)
+    for item in snapshots[1:]:
+        for tick in range(10):
+            now = item.produced + tick * .002
+            assert guard.select(now, status(now), item, worker_ok=True) is item
+
+
+def test_worker_keeps_raw_previous_actions_and_resets_cache_history_at_new_episode(
+    commands, contract, monkeypatch, tmp_path,
+):
+    q = np.array(contract["default_joint_pos"], np.float32)
+    keys = (0, L2 | UP, 0, 0, L2 | UP, 0, L2 | DOWN, 0, L2 | UP, 0, 0, L2 | UP)
+    snapshots, spy = run_worker(monkeypatch, commands, contract,
+                                [(key, q) for key in keys], cache_dir=tmp_path)
+    assert len(spy.observations) == 4  # Warmup, two policy steps, restarted first step.
+    assert spy.memory_before == [0, 0, 1, 0]
+    first, second, restarted = [obs.reshape(12, 97) for obs in spy.observations[1:]]
+    np.testing.assert_array_equal(first, np.tile(first[-1], (12, 1)))
+    np.testing.assert_array_equal(first[:, 68:97], np.zeros((12, 29)))
+    np.testing.assert_array_equal(second[-1, 68:97], spy.actions[1])
+    np.testing.assert_array_equal(second[-1, 80:83], spy.actions[1][12:15])
+    np.testing.assert_array_equal(restarted, np.tile(restarted[-1], (12, 1)))
+    np.testing.assert_array_equal(restarted[:, 68:97], np.zeros((12, 29)))
+    np.testing.assert_array_equal(first[:, 9], np.zeros(12))  # Waist command stays zero.
+    assert snapshots[4].mode == snapshots[5].mode == snapshots[-1].mode == Mode.POLICY
+    assert snapshots[-1].epoch > snapshots[5].epoch
+    assert snapshots[-1].model_count == 3
+    assert_damping(snapshots[6])
+    assert len(spy.saved) == 2  # Damping transition and final diagnostic extraction.
+    _, memory, diagnostics = spy.saved[0]
+    assert memory == 2
+    np.testing.assert_array_equal(diagnostics["previous_action"], spy.actions[2])
+    np.testing.assert_array_equal(diagnostics["observation_history"], second)
+
+
+def test_new_emergency_generation_forces_one_damping_round_and_consumes_held_up(
+    commands, contract, monkeypatch,
+):
+    q = np.array(contract["default_joint_pos"], np.float32)
+    keys = (0, L2 | UP, 0, 0, L2 | UP, L2 | UP, 0, L2 | UP, 0, 0, L2 | UP)
+
+    def emergency(index, clock):
+        if index == 4:
+            commands.emergency_generation.value += 1
+
+    snapshots, spy = run_worker(monkeypatch, commands, contract,
+                                [(key, q) for key in keys], before_frame=emergency)
+    assert_damping(snapshots[4])
+    assert_damping(snapshots[5])  # Holding Up after acknowledgement cannot move.
+    assert_damping(snapshots[6])
+    assert snapshots[4].generation == 1
+    assert snapshots[7].mode == Mode.DEFAULT  # Release and a new Up edge reinitialize.
+    assert snapshots[8].mode == snapshots[9].mode == Mode.DEFAULT
+    assert snapshots[10].mode == Mode.POLICY
+    assert len(spy.observations) == 2  # Warmup and only the final policy entry.
+
+
+def test_emergency_during_inference_discards_active_target_and_resets_recurrent_state(
+    commands, contract, monkeypatch,
+):
+    q = np.array(contract["default_joint_pos"], np.float32)
+    keys = (0, L2 | UP, 0, 0, L2 | UP, L2 | UP, 0, L2 | UP, 0, 0, L2 | UP)
+
+    def emergency(spy, clock):
+        if len(spy.observations) == 2:  # First real inference, after warmup.
+            commands.emergency_generation.value += 1
+
+    snapshots, spy = run_worker(monkeypatch, commands, contract,
+                                [(key, q) for key in keys], during_infer=emergency)
+    assert_damping(snapshots[4])
+    assert snapshots[4].generation == 1 and snapshots[4].model_count == 1
+    assert_damping(snapshots[5])
+    assert snapshots[-1].mode == Mode.POLICY
+    assert spy.memory_before == [0, 0, 0]
+    restarted = spy.observations[-1].reshape(12, 97)
+    np.testing.assert_array_equal(restarted[:, 68:97], np.zeros((12, 29)))

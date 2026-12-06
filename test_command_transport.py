@@ -189,3 +189,108 @@ def test_bad_inputs_or_write_failure_are_not_silently_accepted(transport):
     with pytest.raises(RuntimeError, match="DDS write failed"):
         writer.write(*inputs())
     assert len(publisher.payloads) == 1
+
+
+def test_same_version_publishes_ten_times_without_touching_arrays_again(transport, monkeypatch):
+    writer, publisher, calls, _ = transport
+    state, q, kp, kd = inputs()
+    writer.write_versioned(state, q, kp, kd, version=7)
+
+    def unexpected_array_access(*args, **kwargs):
+        raise AssertionError("Repeated version must not inspect arrays")
+
+    monkeypatch.setattr(np, "asarray", unexpected_array_access)
+    for _ in range(9):
+        writer.write_versioned(state, q, kp, kd, version=7)
+    assert len(publisher.payloads) == 10
+    assert calls == {"serialize": 1, "crc": 1}
+    assert len(set(publisher.payloads)) == 1
+    assert writer.last_prepare_seconds >= 0 and writer.last_write_seconds >= 0
+
+
+def test_new_version_immediately_updates_position_and_pd(transport):
+    writer, publisher, calls, _ = transport
+    state, q, kp, kd = inputs()
+    writer.write_versioned(state, q, kp, kd, version=1)
+    q, kp, kd = q + .25, kp * 3., kd * 3.
+    writer.write_versioned(state, q, kp, kd, version=2)
+    decoded = type(writer.command).deserialize(publisher.payloads[-1])
+    assert calls == {"serialize": 2, "crc": 2}
+    np.testing.assert_array_equal([motor.q for motor in decoded.motor_cmd[:29]], q)
+    np.testing.assert_array_equal([motor.kp for motor in decoded.motor_cmd[:29]], kp)
+    np.testing.assert_array_equal([motor.kd for motor in decoded.motor_cmd[:29]], kd)
+    assert CRC().Crc(decoded) == decoded.crc
+
+
+def test_zero_version_damping_immediately_overrides_cached_policy(transport):
+    writer, publisher, calls, _ = transport
+    state, q, kp, kd = inputs()
+    writer.write_versioned(state, q, kp, kd, version=12)
+    for _ in range(2):
+        writer.write_versioned(state, np.zeros(29), np.zeros(29), np.full(29, 3.), version=0)
+    assert calls == {"serialize": 2, "crc": 2}
+    assert len(publisher.payloads) == 3
+    decoded = type(writer.command).deserialize(publisher.payloads[-1])
+    for motor in decoded.motor_cmd[:29]:
+        assert (motor.mode, motor.q, motor.dq, motor.tau, motor.kp, motor.kd) == (1, 0., 0., 0., 0., 3.)
+    assert CRC().Crc(decoded) == decoded.crc
+
+
+def test_machine_mode_change_rebuilds_even_when_version_is_unchanged(transport):
+    writer, publisher, calls, _ = transport
+    state, q, kp, kd = inputs()
+    writer.write_versioned(state, q, kp, kd, version=4)
+    state.mode_machine = 6
+    writer.write_versioned(state, q, kp, kd, version=4)
+    decoded = type(writer.command).deserialize(publisher.payloads[-1])
+    assert decoded.mode_machine == 6
+    assert calls == {"serialize": 2, "crc": 2}
+    assert CRC().Crc(decoded) == decoded.crc
+
+
+@pytest.mark.parametrize("interruption", ("invalidate", "write"))
+def test_intervening_ordinary_write_or_invalidation_revokes_version_cache(transport, interruption):
+    writer, publisher, calls, _ = transport
+    state, q, kp, kd = inputs()
+    writer.write_versioned(state, q, kp, kd, version=17)
+    original_payload = publisher.payloads[-1]
+    if interruption == "invalidate":
+        writer.command.motor_cmd[0].q = 5.
+        writer.invalidate()
+    else:
+        writer.write(state, q + 1., kp * 3., kd * 3.)
+    before = calls.copy()
+    writer.write_versioned(state, q, kp, kd, version=17)
+    assert publisher.payloads[-1] == original_payload
+    assert calls == {"serialize": before["serialize"] + 1, "crc": before["crc"] + 1}
+
+
+@pytest.mark.parametrize("invalid_ordinary_write", (False, True))
+def test_ordinary_write_revokes_version_shortcut_even_if_unchanged_or_rejected(
+        transport, invalid_ordinary_write):
+    writer, publisher, _, _ = transport
+    state, q, kp, kd = inputs()
+    writer.write_versioned(state, q, kp, kd, version=8)
+    if invalid_ordinary_write:
+        with pytest.raises(ValueError, match="29"):
+            writer.write(state, q[:28], kp, kd)
+    else:
+        writer.write(state, q, kp, kd)
+    before = len(publisher.payloads)
+    q[0] = np.nan
+    # This must revalidate rather than publish the old version's cached packet.
+    with pytest.raises(ValueError, match="Nonfinite"):
+        writer.write_versioned(state, q, kp, kd, version=8)
+    assert len(publisher.payloads) == before
+
+
+@pytest.mark.parametrize("next_version", (2, 3))
+def test_versioned_publish_failure_raises_for_both_cached_and_new_versions(transport, next_version):
+    writer, publisher, _, _ = transport
+    state, q, kp, kd = inputs()
+    writer.write_versioned(state, q, kp, kd, version=2)
+    publisher.success = False
+    with pytest.raises(RuntimeError, match="DDS write failed"):
+        writer.write_versioned(state, q, kp, kd, version=next_version)
+    assert len(publisher.payloads) == 2
+    assert writer.last_write_seconds >= 0

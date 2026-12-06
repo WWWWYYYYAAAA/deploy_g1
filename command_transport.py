@@ -37,7 +37,12 @@ class FastCRC(CRC):
 
 
 class CommandWriter:
-    """Cache unchanged q/PD messages; publisher.Write still runs every call."""
+    """Cache unchanged q/PD messages; publisher.Write still runs every call.
+
+    ``write_versioned`` additionally trusts its caller's immutable version:
+    changing any target/PD value requires a different version or invalidate().
+    It only publishes the already validated packet while that version matches.
+    """
 
     def __init__(self, publisher, command=None, crc=None):
         if command is None:
@@ -49,6 +54,7 @@ class CommandWriter:
         self._original_serialize = command.serialize
         self._serialized = {}
         self._signature = None
+        self._version_key = None
         self.last_prepare_seconds = 0.
         self.last_write_seconds = 0.
         # Keep the original SDK IDL object/type. CycloneDDS DataWriter calls
@@ -57,6 +63,7 @@ class CommandWriter:
 
     def invalidate(self):
         self._signature = None
+        self._version_key = None
         self._serialized.clear()
 
     def _serialize(self, buffer=None, endianness=None, use_version_2=None):
@@ -72,6 +79,8 @@ class CommandWriter:
 
     def write(self, state, target, kp, kd):
         started = time.perf_counter()
+        # Even an unsuccessful ordinary write must revoke the version shortcut.
+        self._version_key = None
         values = tuple(np.asarray(value) for value in (target, kp, kd))
         if any(value.shape != (29,) or value.dtype.kind not in "fiu" for value in values):
             raise ValueError("Expected exactly 29 numeric position/Kp/Kd values")
@@ -90,6 +99,25 @@ class CommandWriter:
             self.command.crc = self.crc.Crc(self.command)
             self._signature = signature
         self.last_prepare_seconds = time.perf_counter() - started
+        self._publish()
+
+    def write_versioned(self, state, target, kp, kd, version):
+        """Republish a validated version without inspecting its arrays again.
+
+        The version identifies the complete q/Kp/Kd command, including damping.
+        A changed machine mode always takes the validated preparation path.
+        Calls to ordinary write() or invalidate() revoke this shortcut.
+        """
+        started = time.perf_counter()
+        key = (version, int(state.mode_machine))
+        if key != self._version_key:
+            self.write(state, target, kp, kd)
+            self._version_key = key
+            return
+        self.last_prepare_seconds = time.perf_counter() - started
+        self._publish()
+
+    def _publish(self):
         started = time.perf_counter()
         try:
             if not self.publisher.Write(self.command):

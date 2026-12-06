@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""G1 V6 position control: 1 kHz DDS owner, independent 50 Hz ONNX process."""
+"""G1 V6 position control: 500 Hz command replay, independent 50 Hz control."""
 from __future__ import annotations
 
 import argparse
@@ -30,7 +30,7 @@ MODEL = HERE / "models" / "policy_model_20000.onnx"
 # The bundled SDK is ordinary Python source; it needs no separate installation.
 sys.path.insert(0, str(HERE / "vendor" / "unitree_sdk2_python"))
 L2, UP, DOWN = 1 << 5, 1 << 12, 1 << 14
-SEND_DT, POLICY_DT = .001, .02
+SEND_DT, POLICY_DT = .002, .02
 
 
 class Mode(IntEnum):
@@ -49,6 +49,14 @@ class RobotState:
     axes: tuple[float, float, float]  # lx, ly, rx
     received: float
     mode_machine: int = 5
+
+
+@dataclass(frozen=True)
+class RobotStatus:
+    keys: int
+    received: float
+    mode_machine: int
+    sequence: int
 
 
 @dataclass(frozen=True)
@@ -90,7 +98,7 @@ def load_contract(path):
     if contract["motor_indices"] != list(range(29)):
         raise ValueError("This controller requires the audited SDK joint order")
     if contract["control_dt"] != POLICY_DT or contract["lowcmd_dt"] != SEND_DT:
-        raise ValueError("Expected 50 Hz policy and 1000 Hz lowcmd")
+        raise ValueError("Expected 50 Hz policy and 500 Hz lowcmd")
     return contract
 
 
@@ -164,110 +172,6 @@ class ControlCore:
             q = (1. - ratio) * self.start_q + ratio * self.default
             return q, self.default_kp, self.default_kd
         return self.damping_q, self.damping_kp, self.damping_gain
-
-
-class SharedBuffers:
-    """Parent never waits for the inference process's locks."""
-    def __init__(self, context):
-        self.input = context.Array("d", 72)
-        self.output = context.Array("d", 33)
-        self.ready = context.Event()
-        self.stop = context.Event()
-        self.failed = context.Value("i", 0, lock=False)
-        # One writer (the worker), one reader (the sender); status only. This
-        # counter also advances while inference is disabled in damping/default.
-        self.worker_loops = context.Value("Q", 0, lock=False)
-        self.errors = context.Queue()
-
-    def publish_state(self, state, command, core):
-        lock = self.input.get_lock()
-        if not lock.acquire(False):
-            return False
-        try:
-            data = np.frombuffer(self.input.get_obj(), dtype=np.float64)
-            data[:29], data[29:58] = state.q, state.dq
-            data[58:62], data[62:65], data[65:69] = state.quaternion, state.gyro, command
-            data[69:] = (state.received, core.epoch, int(core.mode))
-        finally:
-            lock.release()
-        return True
-
-    def read_result(self, previous):
-        lock = self.output.get_lock()
-        if not lock.acquire(False):
-            return previous
-        try:
-            view = np.frombuffer(self.output.get_obj(), dtype=np.float64)
-            if not view[32] or (previous is not None and view[32] == previous.count):
-                return previous
-            data = view.copy()
-        finally:
-            lock.release()
-        if not data[32]:
-            return previous
-        return PolicyResult(data[:29].astype(np.float32), data[29], int(data[30]), data[31], int(data[32]))
-
-
-def policy_worker(shared, model_path, default_q, cache_dir):
-    # Spawned process owns ORT and all model memory; DDS is never imported here.
-    signal.signal(signal.SIGINT, signal.SIG_IGN)
-    from cane_policy import CanePolicy, ObservationHistory, compose_observation, projected_gravity_wxyz
-    try:
-        policy, history = CanePolicy(model_path), ObservationHistory()
-        policy.infer(np.zeros((1, 1164), dtype=np.float32))  # warmup before motors start
-        policy.reset()
-        previous_action = np.zeros(29, dtype=np.float32)
-        epoch, count, active = -1, 0, False
-        shared.ready.set()
-        deadline = time.monotonic()
-
-        def save():
-            if cache_dir and active:
-                destination = Path(cache_dir)
-                destination.mkdir(parents=True, exist_ok=True)
-                policy.save_snapshot(destination / f"cache_{time.time_ns()}_epoch{epoch}.npz",
-                                     previous_action=previous_action,
-                                     observation_history=history.snapshot(),
-                                     epoch=np.array(epoch))
-
-        while not shared.stop.is_set():
-            with shared.input.get_lock():
-                data = np.frombuffer(shared.input.get_obj(), dtype=np.float64).copy()
-            requested_epoch, mode = int(data[70]), int(data[71])
-            if requested_epoch != epoch or mode != int(Mode.POLICY):
-                save()
-                policy.reset()
-                history.reset()
-                previous_action.fill(0)
-                active = False
-                epoch = requested_epoch
-            if mode == int(Mode.POLICY):
-                started = time.monotonic()
-                if not 0 <= started - data[69] <= .1:
-                    raise RuntimeError("Policy received stale robot state")
-                frame = compose_observation(data[62:65], projected_gravity_wxyz(data[58:62]),
-                                            data[65:69], data[:29], data[29:58],
-                                            previous_action, default_q)
-                observation = history.append(frame)
-                actions = policy.infer(observation)
-                previous_action = actions.copy()
-                active = True
-                count += 1
-                with shared.output.get_lock():
-                    output = np.frombuffer(shared.output.get_obj(), dtype=np.float64)
-                    output[:29] = actions
-                    output[29:] = (data[69], epoch, time.monotonic() - started, count)
-            shared.worker_loops.value += 1
-            deadline += POLICY_DT
-            now = time.monotonic()
-            if deadline <= now:
-                deadline += (int((now - deadline) / POLICY_DT) + 1) * POLICY_DT
-            shared.stop.wait(max(0., deadline - now))
-        save()
-    except BaseException as error:
-        shared.failed.value = 1
-        shared.errors.put(f"{type(error).__name__}: {error}")
-        shared.ready.set()
 
 
 class Deadline:
@@ -348,6 +252,7 @@ class SharedRobotState:
         self.received_count = context.Value("Q", 0, lock=False)
         self.errors = context.Queue()
         self._last_sequence = 0
+        self._last_status_sequence = 0
 
     def publish(self, state):
         with self.data.get_lock():
@@ -374,6 +279,22 @@ class SharedRobotState:
         return RobotState(data[:29].astype(np.float32), data[29:58].astype(np.float32),
                           data[58:62].astype(np.float32), data[62:65].astype(np.float32),
                           int(data[68]), tuple(data[65:68]), data[69], int(data[70]))
+
+    def read_status(self, previous):
+        """Sender reads only buttons, timestamp and machine mode, without arrays."""
+        lock = self.data.get_lock()
+        if not lock.acquire(False):
+            return previous
+        try:
+            data = np.frombuffer(self.data.get_obj(), dtype=np.float64)
+            sequence = int(data[71])
+            if sequence == self._last_status_sequence:
+                return previous
+            result = RobotStatus(int(data[68]), data[69], int(data[70]), sequence)
+            self._last_status_sequence = sequence
+            return result
+        finally:
+            lock.release()
 
 
 def state_receiver_worker(shared, interface, domain=0, topic="rt/lowstate"):
@@ -509,16 +430,14 @@ def main():
     digest = hashlib.sha256(args.model.read_bytes()).hexdigest()
     if digest != contract["sources"]["onnx"]["sha256"]:
         parser.error("Model SHA-256 differs from the audited policy_contract.json")
-    core = ControlCore(contract, init_seconds=args.init_seconds, damping_kd=args.damping_kd)
+    from control_runtime import CommandGuard, SharedCommands, control_worker
     context = mp.get_context("spawn")
-    shared = SharedBuffers(context)
-    process = context.Process(target=policy_worker, args=(shared, str(args.model), core.default,
-                                                         str(args.cache_dir) if args.cache_dir else None),
-                              name="g1-policy-50hz", daemon=True)
-    process.start()
-    robot, last_state, result = None, None, None
-    status_printer = LatestStatusPrinter()
+    commands = SharedCommands(context)
+    guard = CommandGuard(commands, damping_kd=args.damping_kd)
+    robot, process, status, command = None, None, None, None
+    states = None
     stopping = False
+    status_printer = LatestStatusPrinter()
 
     def stop(signum, frame):
         nonlocal stopping
@@ -527,145 +446,142 @@ def main():
     signal.signal(signal.SIGINT, stop)
     signal.signal(signal.SIGTERM, stop)
     try:
-        ready_deadline = time.monotonic() + 30.
-        while not shared.ready.wait(.1):
-            if stopping or not process.is_alive() or time.monotonic() > ready_deadline:
-                raise RuntimeError("Inference worker did not become ready")
-        if shared.failed.value:
-            raise RuntimeError(shared.errors.get(timeout=2.))
-        if stopping:
-            return
         if args.interface:
             robot = RobotDDS(args.interface)
+            states = robot.receiver
+        else:
+            states = SharedRobotState(context)
+        process = context.Process(target=control_worker,
+            args=(commands, states, contract, args.init_seconds, args.damping_kd, limits,
+                  str(args.model), str(args.cache_dir) if args.cache_dir else None),
+            name="g1-control-50hz", daemon=True)
+        process.start()
+        ready_deadline = time.monotonic() + 30.
+        while not commands.ready.wait(.1):
+            if stopping or not process.is_alive() or time.monotonic() > ready_deadline:
+                raise RuntimeError("Control worker did not become ready")
+        if commands.failed.value:
+            raise RuntimeError(commands.errors.get(timeout=2.))
+        if stopping:
+            return
+        if robot:
             deadline = time.monotonic() + 10.
-            while robot.latest is None and time.monotonic() < deadline and not stopping:
+            while status is None and time.monotonic() < deadline and not stopping:
                 if not robot.receiver_ok:
                     try:
-                        detail = robot.receiver.errors.get(timeout=.2)
+                        detail = states.errors.get(timeout=.2)
                     except Empty:
                         detail = "receiver process stopped"
                     raise RuntimeError(f"LowState receiver failed: {detail}")
-                time.sleep(.01)
-            if robot.latest is None:
+                status = states.read_status(status)
+                if status is None:
+                    time.sleep(.01)
+            if status is None:
                 raise RuntimeError(f"No valid PR G1-29 LowState in 10 s (rejected={robot.bad_states})")
             if stopping:
                 return
-            last_state = robot.latest
             robot.release_motion(log=status_printer.submit_event)
+        commands.enabled.set()
         status_printer.submit_event("Ready: DAMPING. L2+Up -> DEFAULT (3x PD); release + L2+Up -> POLICY; L2+Down -> DAMPING.")
         start = time.monotonic()
-        scheduler = Deadline()
+        scheduler, timing = Deadline(), LoopTiming()
+        rate_meter = LoopRateMeter(start, worker_count=commands.loops.value)
+        rx_report_time, rx_report_count = start, states.received_count.value
         count = 0
-        rate_meter = LoopRateMeter(start, worker_count=shared.worker_loops.value)
-        timing = LoopTiming()
-        rx_report_time = start
-        rx_report_count = robot.receiver.received_count.value if robot else 0
-        worker_error_reported = False
-        receiver_error_reported = False
+        worker_error_reported = receiver_error_reported = False
         last_mode, last_reason = None, None
-        synthetic_q = core.default.copy()
-        last_target = synthetic_q.copy()
-        last_axes, command = None, np.zeros(4, dtype=np.float32)
+        synthetic_q = np.array(contract["default_joint_pos"], dtype=np.float32)
+        last_frame = None
         while not stopping:
-            loop_started = now = time.monotonic()
-            elapsed = now - start
+            loop_started = time.monotonic()
+            elapsed = loop_started - start
             if args.dry_run:
                 if elapsed >= args.duration:
                     break
                 old_q = synthetic_q.copy()
-                synthetic_q += .1 * (last_target - synthetic_q)
+                if last_frame is not None and guard.mode != Mode.DAMPING:
+                    synthetic_q += .1 * (last_frame.q - synthetic_q)
                 keys = 0
                 if .25 <= elapsed < .35 or args.init_seconds + .5 <= elapsed < args.init_seconds + .6:
                     keys = L2 | UP
                 if elapsed >= args.duration - .5:
                     keys = L2 | DOWN
-                last_state = RobotState(synthetic_q.copy(), (synthetic_q - old_q) / SEND_DT,
-                                        np.array([1., 0., 0., 0.]), np.zeros(3), keys, (0., 0., 0.), now)
-            else:
-                last_state = robot.latest
-            result = shared.read_result(result)
-            # DDS and worker may publish between reads; timestamp AFTER both
-            # snapshots so a new sample is never mistaken for a future one.
+                states.publish(RobotState(synthetic_q.copy(), (synthetic_q-old_q)/SEND_DT,
+                    np.array([1., 0., 0., 0.]), np.zeros(3), keys, (0., 0., 0.), loop_started))
+            # The sender reads scalar status and the latest finalized command.
+            # Observation, joystick, interpolation and target checks live at 50 Hz.
+            status = states.read_status(status)
+            command = commands.read(command)
             now = time.monotonic()
-            target, kp, kd = core.tick(now, last_state, result,
-                                       worker_ok=(not shared.failed.value and process.is_alive()
-                                                  and (robot is None or robot.receiver_ok)))
-            if last_state.axes != last_axes:
-                command = joystick_command(last_state.axes, limits=limits)
-                last_axes = last_state.axes
-            shared.publish_state(last_state, command, core)
+            frame = guard.select(now, status, command,
+                worker_ok=(not commands.failed.value and process.is_alive()
+                           and (robot is None or robot.receiver_ok)))
             work_seconds = time.monotonic() - loop_started
             if robot:
-                robot.write(last_state, target, kp, kd)
+                robot.transport.write_versioned(status, frame.q, frame.kp, frame.kd, frame.sequence)
+            last_frame = frame
             timing.add(work_seconds, robot.transport.last_prepare_seconds if robot else 0.,
                        robot.transport.last_write_seconds if robot else 0., scheduler.lateness)
-            if core.mode != Mode.DAMPING:
-                last_target = target.copy()
             count += 1
-            if (core.mode, core.reason) != (last_mode, last_reason):
-                status_printer.submit_event(f"mode={core.mode.name} epoch={core.epoch}: {core.reason}")
-                last_mode, last_reason = core.mode, core.reason
-            policy_count = result.count if result else 0
+            if (guard.mode, guard.reason) != (last_mode, last_reason):
+                status_printer.submit_event(f"mode={guard.mode.name}: {guard.reason}")
+                last_mode, last_reason = guard.mode, guard.reason
             now = time.monotonic()
-            rates = rate_meter.sample(now, count, shared.worker_loops.value, policy_count)
+            policy_count = command.model_count if command is not None else 0
+            rates = rate_meter.sample(now, count, commands.loops.value, policy_count)
             if rates is not None:
-                if shared.failed.value and not worker_error_reported:
+                if commands.failed.value and not worker_error_reported:
                     try:
-                        detail = shared.errors.get_nowait()
+                        detail = commands.errors.get_nowait()
                     except Empty:
                         pass
                     else:
-                        status_printer.submit_event(f"Inference worker error: {detail}")
+                        status_printer.submit_event(f"Control worker error: {detail}")
                         worker_error_reported = True
-                if robot and robot.receiver.failed.value and not receiver_error_reported:
+                if robot and states.failed.value and not receiver_error_reported:
                     try:
-                        detail = robot.receiver.errors.get_nowait()
+                        detail = states.errors.get_nowait()
                     except Empty:
                         pass
                     else:
                         status_printer.submit_event(f"LowState receiver error: {detail}")
                         receiver_error_reported = True
                 send_hz, worker_hz, model_hz = rates
-                duration_ms = (result.duration * 1000 if result is not None
-                               and core.mode == Mode.POLICY and result.epoch == core.epoch else 0.)
-                rx_count = robot.receiver.received_count.value if robot else 0
-                rx_hz = (rx_count - rx_report_count) / (now - rx_report_time)
+                infer_ms = command.infer_seconds * 1000 if command is not None and guard.mode == Mode.POLICY else 0.
+                rx_count = states.received_count.value
+                rx_hz = (rx_count-rx_report_count)/(now-rx_report_time)
                 rx_report_count, rx_report_time = rx_count, now
-                status_printer.submit(f"mode={core.mode.name} | 发送循环={send_hz:.1f} Hz | "
-                      f"推理循环={worker_hz:.1f} Hz | 模型调用={model_hz:.1f} Hz | "
-                      f"infer_ms={duration_ms:.3f} | missed_send_slots={scheduler.missed} | "
-                      f"state_age_ms={(now-last_state.received)*1000:.1f} | "
-                      f"接收={rx_hz:.1f} Hz | {timing.report()}")
+                state_age_ms = (now-status.received)*1000 if status is not None else float("inf")
+                status_printer.submit(f"mode={guard.mode.name} | 发送循环={send_hz:.1f} Hz | "
+                    f"推理循环={worker_hz:.1f} Hz | 模型调用={model_hz:.1f} Hz | "
+                    f"infer_ms={infer_ms:.3f} | missed_send_slots={scheduler.missed} | "
+                    f"state_age_ms={state_age_ms:.1f} | 接收={rx_hz:.1f} Hz | {timing.report()}")
             scheduler.wait()
         status_printer.submit_event(f"Stopped: send iterations={count}, missed slots={scheduler.missed}")
     finally:
-        # Give the robot damping frames before destroying DDS. No inference join
-        # occurs until damping is already sent; SIGKILL cannot run this cleanup.
-        if last_state is not None:
-            core.damping("shutdown")
-            shared.publish_state(last_state, np.zeros(4), core)
-            if robot and robot.released:
-                end = time.monotonic() + .5
-                scheduler = Deadline()
-                while time.monotonic() < end:
-                    try:
-                        state = robot.latest or last_state
-                        q, kp, kd = core.tick(time.monotonic(), state, force_damping=True)
-                        robot.write(state, q, kp, kd)
-                    except Exception as error:
-                        status_printer.submit_event(f"Shutdown damping write failed: {error}")
-                        break
-                    scheduler.wait()
-        shared.stop.set()
-        process.join(3.)
-        if process.is_alive():
-            process.terminate()
-            process.join(1.)
+        commands.enabled.clear()
+        # The sender's prebuilt damping command never waits for the control worker.
+        if robot and robot.released and status is not None:
+            end = time.monotonic() + .5
+            scheduler = Deadline()
+            while time.monotonic() < end:
+                try:
+                    status = states.read_status(status)
+                    frame = guard.select(time.monotonic(), status, command, worker_ok=False)
+                    robot.transport.write_versioned(status, frame.q, frame.kp, frame.kd, frame.sequence)
+                except Exception as error:
+                    status_printer.submit_event(f"Shutdown damping write failed: {error}")
+                    break
+                scheduler.wait()
+        commands.stop.set()
+        if process is not None:
+            process.join(3.)
+            if process.is_alive():
+                process.terminate()
+                process.join(1.)
         if robot:
             robot.close()
         status_printer.close()
-        if shared.failed.value:
-            print("Inference worker failed; restart after checking its inputs/environment.", flush=True)
 
 
 if __name__ == "__main__":

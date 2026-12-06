@@ -84,7 +84,7 @@ Ubuntu 上对应软件包为 build-essential、cmake、python3.8-dev（按实际
          默认阶段 Kp、Kd 均为 policy 标称值的 3 倍。
   松开再按 L2+上：插值完成且最大关节误差 <=0.25rad 后进入 policy。
          提前按不会排队，需完成后重新按。长按只触发一次。
-  L2+下：任何阶段立即切换阻尼，优先于上键；由 1000Hz 发送侧直接处理。
+  L2+下：任何阶段立即切换阻尼，优先于上键；由 500Hz 发送侧直接处理。
   左摇杆前后：vx；左右：vy；右摇杆左右：骨盆 yaw rate。
   waist_yaw_target 始终为 0；三个腰电机继续执行模型输出。
   Ctrl+C / SIGTERM：发送 0.5 秒阻尼后退出。
@@ -95,24 +95,30 @@ policy 下发送 q=default+scale*action、训练 PD、dq=0、tau=0，由电机�
 
 调度
 
-主进程负责 SDK LowCmd，周期 1ms；独立 spawn 子进程每 20ms 推理一次。
+主进程负责 SDK LowCmd，周期 2ms（500Hz）；独立 spawn 控制进程每20ms运行一次。
+50Hz控制进程完成手柄命令、模式转换、初始化轨迹、观测、推理、动作转位置、
+训练裁剪和有限值检查，发布最终q/Kp/Kd与命令序号。初始化仍在3秒内平滑到默认
+姿态，但只按50Hz更新目标。policy相邻输出之间不插值、不平滑、不额外限速。
 另一个独立进程负责 LowState 的 DDS 反序列化、CRC、状态和手柄解析，避免
 高频状态接收回调与发送循环争用同一个 Python GIL。接收进程退出会切回阻尼。
 CPU ONNX Runtime intra_op=4，inter_op=1，sequential，关闭闲置 spinning。
-主进程共享内存读写使用非阻塞锁；不等待模型执行、状态接收或 cache 文件写入。
-同一份 q/PD 在两个推理步之间持续发送；历史/cache 每个推理步仅更新一次。
-命令 q/PD/mode 未变化时复用 CRC 和 SDK 原始序列化结果，每个1ms周期仍调用
-真正的 SDK DDS Write；目标、PD或模式改变立即重建，初始化插值仍逐周期更新。
+发送侧共享内存读取使用非阻塞锁；不等待模型执行、状态接收或cache文件写入。
+发送侧只取标量状态（按键/时间/机器模式）和最新目标，检查阻尼与超时，按序号
+重发SDK命令；不构建观测、不写推理输入、不计算轨迹或动作转位置。
+同一份q/PD在两个控制步之间通常重发10次；历史/cache只随50Hz推理推进。
+命令序号未变化时直接复用CRC和SDK原始序列化结果，不逐周期比较数组字节。
+新命令到达立即替换，不补发中间点；每个2ms周期仍调用真正的SDK DDS Write。
 CRC 使用同一SDK算法和字段打包，仅去除Python逐字节转换；未关闭校验。
 LowState 或 policy 结果超过 100ms、worker 故障、NaN/Inf 均切回阻尼。
-重新进入 policy 使用新的 epoch，旧推理结果不能覆盖新模式。
+重新进入policy使用新的epoch；发送侧急停另递增阻尼请求代号，控制进程确认
+后才能接受其后续目标，推理途中产生的旧命令不能在松开急停后恢复运动。
 每秒显示一次实际循环频率，例如：
-  mode=POLICY | 发送循环=1000.0 Hz | 推理循环=50.0 Hz | 模型调用=50.0 Hz | infer_ms=0.900 | missed_send_slots=0
+  mode=POLICY | 发送循环=500.0 Hz | 推理循环=50.0 Hz | 模型调用=50.0 Hz | infer_ms=0.900 | missed_send_slots=0
 三个 Hz 都按最近约1秒的计数差/实际时间差计算：阻尼和初始化时推理进程仍
 循环约50Hz，但模型调用为0Hz；模式切换当秒包含两个阶段，模型调用可能暂时
 显示25Hz等中间值。infer_ms 是最近一次有效推理的耗时。
 日志另外显示有效状态的接收Hz，以及各阶段微秒耗时的“平均/最大”：
-  work_us：读取状态/策略结果、手柄和状态机、共享内存准备。
+  work_us：读取标量状态和已完成的目标、发送侧阻尼与超时检查。
   prepare_us：命令字段更新、CRC或缓存检查。
   write_us：SDK DDS Write（新命令第一次发送也包含序列化）。
   wake_late_us：实际唤醒时间超过计划发送时刻的延迟。
@@ -120,7 +126,7 @@ LowState 或 policy 结果超过 100ms、worker 故障、NaN/Inf 均切回阻尼
 区分DDS发送开销和操作系统调度延迟。周期日志在后台输出，慢终端不会阻塞
 发送；只保留最新一条周期状态，模式/故障事件另外使用有界队列。
 这是普通 Linux/Python 的定时目标，系统负载仍可能影响调度。missed_send_slots
-累计跳过的1ms时间槽，频率和耗时测量不能视为硬实时保证。
+累计跳过的2ms时间槽，频率和耗时测量不能视为硬实时保证。
 
 如果 ARM 部署只达到约200Hz，更新代码后先测本机完整 DDS 路径：
   git pull --ff-only
@@ -131,7 +137,7 @@ LowState 或 policy 结果超过 100ms、worker 故障、NaN/Inf 均切回阻尼
 随后按原方式部署即可，无新增依赖：
   python3 g1_cane_controller.py eth0
 若频率仍低，请保留包含 work_us/prepare_us/write_us/wake_late_us 的日志，
-对照本机测试结果定位；不要把仅 --dry-run 达到1000Hz当作真实DDS验证。
+对照本机测试结果定位；不要把仅 --dry-run 达到500Hz当作真实DDS验证。
 
 输入命令默认范围 vx/vy 为 ±1m/s，yaw rate 为 ±1.25rad/s；摇杆死区 0.08。
 可在首次实机调试时使用较低幅值，例如：
@@ -144,7 +150,7 @@ LowState 或 policy 结果超过 100ms、worker 故障、NaN/Inf 均切回阻尼
 连续 policy 步把 cache_out、h_out、height_out 分别回传给下一步三个状态输入。
 退出/重入 policy 清空三组状态和 last_action；首次观测复制填满 12 帧历史。
 height_in 是上次预测的地形图，无需外接高度图输入。last_action 保存上一步
-原始动作，不是最终位置目标。1000Hz 发送不推进 50Hz 的历史或网络状态。
+原始动作，不是最终位置目标。500Hz发送不推进50Hz的历史或网络状态。
 
 启用诊断提取（退出 policy 时保存，文件写入在推理进程中）：
   python3 g1_cane_controller.py enp3s0 --cache-dir ./cache
@@ -164,9 +170,20 @@ observation_history[12,97]、previous_action[29]、epoch、policy_steps 和模�
   python3 -E -m pytest -q
 
 check_sdk --loopback 仅用 lo、domain 191、随机测试 topic。
-benchmark_dds.py 使用 lo、domain 192、随机测试 topic，同时运行4线程50Hz推理：
+benchmark_dds.py 使用 lo、domain 192、随机测试 topic，同时运行4线程50Hz推理；
+它每包修改测试序号，会强制重建CRC/序列化，属于额外打包压力测试，完整部署
+重发性能以benchmark_transport.py为准：
   python3 -E benchmark_dds.py --seconds 5
 
+当前500Hz重发结构的本机验证（x86_64）：
+  validation/resend_500hz_python310.json：Python3.10，30秒发送/接收15000包，
+  平均499.999Hz，漏过2ms调度槽0个，CRC抽检错误0，控制/策略约50Hz。
+  validation/resend_500hz_python38.json：Python3.8，9秒发送/接收4500包，
+  平均499.995Hz，漏过调度槽0个，CRC抽检错误0。
+108项回归测试在Python3.8/3.10均通过，含按序号重发、目标阶跃、急停代号隔离、
+初始化与policy cache/历史重置；ARM板和真实机器人网络仍需复测。
+
+以下1000Hz报告保留其当时的历史实测结果，不代表当前500Hz配置：
 随包 validation/dds_loopback.json 记录的一次5秒测量发送/接收999.39Hz，
 无丢包或CRC错误；跳过3个1ms调度槽，最大发送间隔3.84ms，推理50Hz。
 该测量不包含实机LowState解析和物理网络，应在实际部署电脑重复测量。

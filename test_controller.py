@@ -23,7 +23,7 @@ import cane_policy as policy_module
 import g1_cane_controller as controller
 from cane_policy import CanePolicy, ObservationHistory, compose_observation, projected_gravity_wxyz
 from g1_cane_controller import (
-    ControlCore, DOWN, L2, Mode, PolicyResult, RobotDDS, RobotState, SharedBuffers, UP,
+    ControlCore, DOWN, L2, Mode, PolicyResult, RobotDDS, RobotState, UP,
 )
 
 
@@ -167,7 +167,7 @@ def test_worker_stall_cannot_block_down_and_stale_result_triggers_damping(core, 
     to_policy(core)
     old = result(core, 1.04)
     core.tick(1.04, state(core, 1.04), old)
-    # No new inference arrives; emergency damping is evaluated by sender itself.
+    # No new inference arrives; the state machine still prioritizes damping.
     assert_damping(core, core.tick(1.05, state(core, 1.05, L2 | DOWN), old))
     # Independently test the timeout with a live worker but frozen output.
     core = ControlCore(contract, init_seconds=1.)
@@ -401,50 +401,6 @@ def test_stalled_receiver_lock_cannot_block_sender_and_old_state_expires(core):
         shared.errors.close()
 
 
-def test_repeated_policy_buffer_read_returns_same_result_without_new_inference(core):
-    shared = SharedBuffers(mp.get_context("spawn"))
-    with shared.output.get_lock():
-        view = np.frombuffer(shared.output.get_obj(), dtype=np.float64)
-        view[:29] = np.arange(29)
-        view[29:] = (1., 2, .003, 7)
-    previous = shared.read_result(None)
-    assert shared.read_result(previous) is previous
-    with shared.output.get_lock():
-        view[0], view[32] = 45., 8
-    updated = shared.read_result(previous)
-    assert updated is not previous and updated.count == 8 and updated.actions[0] == 45.
-    assert previous.actions[0] == 0.
-    shared.errors.close()
-
-
-@pytest.mark.parametrize("buffer_name", ("input", "output"))
-def test_sender_never_waits_for_inference_shared_buffer_lock(core, buffer_name):
-    shared = SharedBuffers(mp.get_context("spawn"))
-    acquired, release = threading.Event(), threading.Event()
-    lock = getattr(shared, buffer_name).get_lock()
-
-    def holder():
-        with lock:
-            acquired.set()
-            release.wait(2.)
-
-    thread = threading.Thread(target=holder)
-    thread.start()
-    assert acquired.wait(1.)
-    previous = result(core, 0.)
-    started = time.monotonic()
-    try:
-        if buffer_name == "input":
-            assert shared.publish_state(state(core, 0.), np.zeros(4), core) is False
-        else:
-            assert shared.read_result(previous) is previous
-        assert time.monotonic() - started < .1
-    finally:
-        release.set()
-        thread.join(2.)
-        shared.errors.close()
-
-
 def test_history_backfill_chronology_reset_and_observation_offsets():
     history = ObservationHistory()
     frame = compose_observation(np.arange(3), np.arange(3) + 3, np.arange(4) + 6,
@@ -462,79 +418,15 @@ def test_history_backfill_chronology_reset_and_observation_offsets():
     np.testing.assert_allclose(projected_gravity_wxyz([2**-.5, 2**-.5, 0., 0.]), [0., -1., 0.], atol=1e-6)
 
 
-def test_worker_preserves_raw_previous_action_and_resets_history_between_epochs(core, monkeypatch):
-    """Run the worker's actual loop with deterministic time and a spy model."""
-    shared = SharedBuffers(mp.get_context("spawn"))
-    clock = SimpleNamespace(now=0., loops=0)
-    created = []
-
-    class SpyPolicy:
-        def __init__(self, path):
-            self.observations, self.actions, self.resets = [], [], 0
-            created.append(self)
-
-        def reset(self):
-            self.resets += 1
-
-        def infer(self, observation):
-            self.observations.append(observation.copy())
-            action = np.arange(29, dtype=np.float32) + len(self.observations)
-            self.actions.append(action.copy())
-            return action
-
-    def publish(mode, epoch):
-        core.mode, core.epoch = mode, epoch
-        command = controller.joystick_command((.4, .5, -.2))
-        assert shared.publish_state(state(core, clock.now), command, core)
-
-    class Stop:
-        def is_set(self):
-            return clock.loops >= 4
-
-        def wait(self, duration):
-            clock.now += max(duration, .02)
-            clock.loops += 1
-            if clock.loops == 1:
-                publish(Mode.POLICY, 1)
-            elif clock.loops == 2:
-                publish(Mode.DAMPING, 2)
-            elif clock.loops == 3:
-                publish(Mode.POLICY, 3)
-
-    shared.stop = Stop()
-    publish(Mode.POLICY, 1)
-    monkeypatch.setattr(policy_module, "CanePolicy", SpyPolicy)
-    monkeypatch.setattr(controller.signal, "signal", lambda *args: None)
-    monkeypatch.setattr(controller.time, "monotonic", lambda: clock.now)
-    controller.policy_worker(shared, "unused.onnx", core.default, None)
-    assert shared.failed.value == 0
-    spy = created[0]
-    assert len(spy.observations) == 4  # Warmup, two live steps, one restarted step.
-    first, second, restarted = [x.reshape(12, 97) for x in spy.observations[1:]]
-    np.testing.assert_array_equal(first, np.tile(first[-1], (12, 1)))
-    np.testing.assert_array_equal(first[:, 68:97], np.zeros((12, 29)))
-    np.testing.assert_array_equal(second[-1, 68:97], spy.actions[1])
-    # In particular, no scaling or waist clamp changes the three previous actions.
-    np.testing.assert_array_equal(second[-1, 80:83], spy.actions[1][12:15])
-    np.testing.assert_array_equal(restarted[:, 68:97], np.zeros((12, 29)))
-    np.testing.assert_array_equal(restarted, np.tile(restarted[-1], (12, 1)))
-    assert np.count_nonzero(first[:, 9]) == 0
-    latest = shared.read_result(None)
-    assert latest.epoch == 3 and latest.count == 3
-    # Four worker loops include the idle damping loop; only three ran a model.
-    assert shared.worker_loops.value == 4
-    shared.errors.close()
-
-
 def test_loop_rates_use_elapsed_time_and_distinguish_idle_worker_from_model_calls():
     meter = controller.LoopRateMeter(10., send_count=200, worker_count=80, model_count=10)
-    assert meter.sample(10.5, 700, 105, 10) is None
+    assert meter.sample(10.5, 450, 105, 10) is None
     # Initialization/damping still run the inference loop, without model calls.
-    assert meter.sample(11., 1200, 130, 10) == (1000., 50., 0.)
+    assert meter.sample(11., 700, 130, 10) == (500., 50., 0.)
     # Use actual elapsed time instead of assuming every report is exactly 1 s.
-    assert meter.sample(12.25, 2450, 190, 70) == (1000., 48., 48.)
+    assert meter.sample(12.25, 1325, 190, 70) == (500., 48., 48.)
     # A stalled worker must visibly report zero while sending continues.
-    assert meter.sample(13.25, 3450, 190, 70) == (1000., 0., 0.)
+    assert meter.sample(13.25, 1825, 190, 70) == (500., 0., 0.)
 
 
 @pytest.fixture

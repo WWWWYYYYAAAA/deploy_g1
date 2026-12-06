@@ -4,6 +4,8 @@
 This benchmark is restricted to loopback (lo), domain 192, and a random
 non-robot topic. It never connects to a robot or calls MotionSwitcher.
 The sender uses RobotDDS.write and Deadline from the deployment controller.
+Every measured packet changes reserve[0] and rebuilds CRC/CDR, deliberately
+adding load compared with production retransmission of a cached command.
 Results are host measurements, not a hard real-time or hardware guarantee.
 """
 from __future__ import annotations
@@ -19,7 +21,7 @@ import uuid
 
 import numpy as np
 
-from g1_cane_controller import Deadline, MODEL, RobotDDS, load_contract
+from g1_cane_controller import Deadline, MODEL, RobotDDS, SEND_DT, load_contract
 
 
 def percentiles_ms(samples):
@@ -76,10 +78,10 @@ def infer_worker(model, seconds, ready, start_event, start_time, results):
 
 
 def run_benchmark(args):
+    from command_transport import CommandWriter
     from unitree_sdk2py.core.channel import (
         ChannelFactoryInitialize, ChannelPublisher, ChannelSubscriber,
     )
-    from unitree_sdk2py.idl.default import unitree_hg_msg_dds__LowCmd_
     from unitree_sdk2py.idl.unitree_hg.msg.dds_ import LowCmd_
     from unitree_sdk2py.utils.crc import CRC
 
@@ -124,15 +126,13 @@ def run_benchmark(args):
         subscriber.Init(receive, 1)
         publisher = ChannelPublisher(topic, LowCmd_)
         publisher.Init()
-        # Reuse the exact production 29-motor fill + 35-motor CRC + SDK Write.
-        sender = SimpleNamespace(command=unitree_hg_msg_dds__LowCmd_(),
-                                 crc=crc, publisher=publisher)
-        sender.command.mode_pr = 0
+        # Use the current production transport, including its CRC/CDR cache.
+        sender = SimpleNamespace(transport=CommandWriter(publisher))
         state = SimpleNamespace(mode_machine=5)
         # Discovery/serialization warmup, outside measured scheduling.
         for _ in range(20):
             RobotDDS.write(sender, state, target, kp, kd)
-            time.sleep(.002)
+            time.sleep(SEND_DT)
         time.sleep(.1)
         with lock:
             received.clear()
@@ -150,8 +150,12 @@ def run_benchmark(args):
             now = time.monotonic()
             send_times.append(now)
             wake_lateness.append(max(0., now - deadline.next))
-            sender.command.reserve[0] = len(send_times)
             before = time.monotonic()
+            # Sequence tracking intentionally forces a fresh command CRC and
+            # serialization every packet; this is extra load versus the normal
+            # production path, which reuses unchanged commands between steps.
+            sender.transport.command.reserve[0] = len(send_times)
+            sender.transport.invalidate()
             RobotDDS.write(sender, state, target, kp, kd)
             durations.append(time.monotonic() - before)
             deadline.wait()
@@ -172,16 +176,19 @@ def run_benchmark(args):
                 raise RuntimeError(inference["error"])
         return {
             "scope": {"interface": "lo", "domain": 192, "topic": topic,
-                      "requested_seconds": args.seconds, "sender_pid": mp.current_process().pid},
+                      "requested_seconds": args.seconds, "sender_pid": mp.current_process().pid,
+                      "benchmark_kind": "per-packet CRC/CDR rebuild stress",
+                      "production_cache_reuse": False},
             "sender": {
                 "count": len(send_times), "elapsed_seconds": elapsed,
+                "send_period_seconds": SEND_DT, "target_send_hz": 1. / SEND_DT,
                 "effective_hz": len(send_times) / elapsed,
                 "fill_crc_write_ms": percentiles_ms(durations),
                 "interval_ms": percentiles_ms(np.diff(send_times).tolist()),
                 "wake_lateness_ms": percentiles_ms(wake_lateness),
-                "write_over_1ms": sum(t > .001 for t in durations),
-                "wake_over_1ms": sum(t > .001 for t in wake_lateness),
-                "skipped_1ms_slots": deadline.missed,
+                "write_over_period": sum(t > SEND_DT for t in durations),
+                "wake_over_period": sum(t > SEND_DT for t in wake_lateness),
+                "skipped_send_slots": deadline.missed,
             },
             "receiver": {
                 "count": received_count, "unique_count": len(unique),
@@ -192,7 +199,7 @@ def run_benchmark(args):
                 "interval_ms": percentiles_ms(np.diff(received_timestamps).tolist()),
             },
             "independent_50hz_policy_process": inference,
-            "limitation": "Localhost LowCmd roundtrip; excludes real LowState parsing, physical network, and robot actuation. Standard Linux/Python timing is not a hard real-time guarantee.",
+            "limitation": "Localhost LowCmd roundtrip with a changing reserve[0] sequence: CRC and CDR are rebuilt for every packet, unlike production cached retransmission. Excludes real LowState parsing, physical network, and robot actuation. Standard Linux/Python timing is not a hard real-time guarantee.",
         }
     finally:
         if publisher is not None:

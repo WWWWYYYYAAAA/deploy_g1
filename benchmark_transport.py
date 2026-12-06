@@ -7,7 +7,6 @@ be overridden. This program never creates a MotionSwitcher client.
 from __future__ import annotations
 
 import argparse
-from dataclasses import replace
 import json
 import multiprocessing as mp
 from pathlib import Path
@@ -28,7 +27,7 @@ STATE_HZ = 500.
 
 
 def simulator(stop, ready, failed, errors, received, crc_errors, state_topic,
-              command_topic, default_q):
+              command_topic, default_q, start_time, phase_seconds):
     """A separate process supplies state and counts commands that DDS delivers."""
     signal.signal(signal.SIGINT, signal.SIG_IGN)
     publisher = subscriber = None
@@ -46,7 +45,7 @@ def simulator(stop, ready, failed, errors, received, crc_errors, state_topic,
 
         def on_command(command):
             received.value += 1
-            # Verify the first command and then sample at 20 Hz, so the sink
+            # Verify the first command and then every 50 commands, so the sink
             # itself does not spend most of its time checking repeated CRCs.
             if received.value == 1 or received.value % 50 == 0:
                 if crc.Crc(command) != command.crc:
@@ -75,6 +74,16 @@ def simulator(stop, ready, failed, errors, received, crc_errors, state_topic,
             for index in range(29):
                 state.motor_state[index].q = float(q[index])
                 state.motor_state[index].dq = float(dq[index])
+            # Feed buttons through real DDS LowState and its decoder, just as
+            # the physical remote does. No parent-side state substitution.
+            keys = 0
+            if start_time.value:
+                elapsed = time.monotonic() - start_time.value
+                if (phase_seconds + .05 <= elapsed < phase_seconds + .15
+                        or 2. * phase_seconds + .05 <= elapsed < 2. * phase_seconds + .15):
+                    keys = controller.L2 | controller.UP
+            state.wireless_remote[2] = keys & 0xff
+            state.wireless_remote[3] = (keys >> 8) & 0xff
             state.tick += 1
             state.crc = crc.Crc(state)
             if not publisher.Write(state):
@@ -111,6 +120,8 @@ def _error_detail(errors, fallback):
 
 
 def main():
+    from control_runtime import CommandGuard, SharedCommands, control_worker
+
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--duration", type=float, default=9.,
                         help="measurement duration, at least 6 seconds (default: 9)")
@@ -121,13 +132,13 @@ def main():
 
     contract = controller.load_contract(controller.HERE / "policy_contract.json")
     phase_seconds = args.duration / 3.
-    core = controller.ControlCore(contract, init_seconds=phase_seconds - .5)
+    default_q = np.asarray(contract["default_joint_pos"], dtype=np.float32)
     context = mp.get_context("spawn")
-    shared = controller.SharedBuffers(context)
-    worker = context.Process(target=controller.policy_worker,
-        args=(shared, str(controller.MODEL), core.default, None),
-        name="benchmark-policy-50hz", daemon=True)
+    commands = SharedCommands(context)
+    guard = CommandGuard(commands, damping_kd=3.)
+    worker = None
     sim_stop, sim_ready = context.Event(), context.Event()
+    sim_start = context.Value("d", 0., lock=False)
     sim_failed = context.Value("i", 0, lock=False)
     sim_errors = context.Queue()
     received = context.Value("Q", 0, lock=False)
@@ -136,7 +147,7 @@ def main():
     state_topic, command_topic = topic + "_state", topic + "_command"
     simulation = context.Process(target=simulator,
         args=(sim_stop, sim_ready, sim_failed, sim_errors, received, crc_errors,
-              state_topic, command_topic, core.default),
+              state_topic, command_topic, default_q, sim_start, phase_seconds),
         name="benchmark-local-robot", daemon=True)
     robot = None
     stopping = False
@@ -149,13 +160,16 @@ def main():
     signal.signal(signal.SIGTERM, stop)
     print(f"LOCAL ONLY: interface={INTERFACE}, domain={DOMAIN}, topic={topic}", flush=True)
     print("真实 SDK 收发 + 4线程 ONNX；合成状态，不连接机器人，不调用 MotionSwitcher。", flush=True)
-    worker.start()
     simulation.start()
     report = {"platform": platform.platform(), "machine": platform.machine(),
               "python": sys.version.split()[0], "interface": INTERFACE,
               "domain": DOMAIN, "state_topic": state_topic,
-              "command_topic": command_topic, "target_send_hz": 1000,
+              "command_topic": command_topic,
+              "send_period_seconds": controller.SEND_DT,
+              "target_send_hz": 1. / controller.SEND_DT,
               "target_state_hz": STATE_HZ, "target_policy_hz": 50,
+              "control_process": "50 Hz state machine, initialization targets, observations and ONNX",
+              "sender_path": "lightweight status/command read, watchdog and versioned DDS write",
               "physical_robot_connected": False,
               "measurement": "successful SDK writes and commands delivered to a local DDS reader",
               "limits": "Synthetic localhost load; not an ARM or physical-robot timing guarantee.",
@@ -163,17 +177,22 @@ def main():
     try:
         robot = controller.RobotDDS(INTERFACE, domain=DOMAIN,
             state_topic=state_topic, command_topic=command_topic)
+        worker = context.Process(target=control_worker,
+            args=(commands, robot.receiver, contract, phase_seconds - .5, 3.,
+                  (1., 1., 1.25), str(controller.MODEL), None),
+            name="benchmark-control-50hz", daemon=True)
+        worker.start()
         deadline = time.monotonic() + 30.
-        state = None
+        status = None
         while not stopping:
             if sim_failed.value or not simulation.is_alive():
                 raise RuntimeError(_error_detail(sim_errors, "Simulator failed"))
-            if shared.failed.value or not worker.is_alive():
-                raise RuntimeError(_error_detail(shared.errors, "ONNX worker failed"))
+            if commands.failed.value or not worker.is_alive():
+                raise RuntimeError(_error_detail(commands.errors, "Control worker failed"))
             if not robot.receiver_ok:
                 raise RuntimeError(_error_detail(robot.receiver.errors, "State receiver failed"))
-            state = robot.latest
-            if state is not None and shared.ready.is_set() and sim_ready.is_set():
+            status = robot.receiver.read_status(status)
+            if status is not None and commands.ready.is_set() and sim_ready.is_set():
                 break
             if time.monotonic() > deadline:
                 raise RuntimeError("Local benchmark startup timed out")
@@ -181,11 +200,14 @@ def main():
         if stopping:
             return
 
-        result = None
+        command = None
         count = 0
         start = window_start = time.monotonic()
+        sim_start.value = start
+        commands.enabled.set()
         scheduler = controller.Deadline()
-        previous = (0, received.value, robot.receiver.received_count.value, 0)
+        previous = (0, received.value, robot.receiver.received_count.value,
+                    commands.loops.value, 0)
         receive_start = previous[1]
         rx_start = previous[2]
         work_samples, prepare_samples, write_samples = [], [], []
@@ -198,21 +220,14 @@ def main():
             if sim_failed.value or not simulation.is_alive():
                 raise RuntimeError(_error_detail(sim_errors, "Simulator failed"))
             iteration_start = now
-            state = robot.latest
-            # These synthetic key presses exist only in this local benchmark.
-            keys = 0
-            if (phase_seconds + .05 <= elapsed < phase_seconds + .15
-                    or 2. * phase_seconds + .05 <= elapsed < 2. * phase_seconds + .15):
-                keys = controller.L2 | controller.UP
-            state = replace(state, keys=keys)
-            result = shared.read_result(result)
+            status = robot.receiver.read_status(status)
+            command = commands.read(command)
             now = time.monotonic()
-            q, kp, kd = core.tick(now, state, result,
-                worker_ok=not shared.failed.value and worker.is_alive() and robot.receiver_ok)
-            shared.publish_state(state, controller.joystick_command(state.axes), core)
-            robot.write(state, q, kp, kd)
+            frame = guard.select(now, status, command,
+                worker_ok=not commands.failed.value and worker.is_alive() and robot.receiver_ok)
+            robot.transport.write_versioned(status, frame.q, frame.kp, frame.kd, frame.sequence)
             count += 1
-            seen_modes.add(core.mode.name)
+            seen_modes.add(controller.Mode(guard.mode).name)
             work_samples.append(time.monotonic() - iteration_start)
             prepare_samples.append(robot.transport.last_prepare_seconds)
             write_samples.append(robot.transport.last_write_seconds)
@@ -220,21 +235,21 @@ def main():
             window_duration = report_now - window_start
             if window_duration >= 1.:
                 current = (count, received.value, robot.receiver.received_count.value,
-                           result.count if result is not None else 0)
+                           commands.loops.value, command.model_count if command is not None else 0)
                 rates = [(a - b) / window_duration for a, b in zip(current, previous)]
-                row = {"elapsed": report_now - start, "mode": core.mode.name,
-                       "reason": core.reason, "send_hz": rates[0], "received_hz": rates[1],
-                       "state_rx_hz": rates[2], "model_hz": rates[3],
+                row = {"elapsed": report_now - start, "mode": controller.Mode(guard.mode).name,
+                       "reason": guard.reason, "send_hz": rates[0], "received_hz": rates[1],
+                       "state_rx_hz": rates[2], "control_hz": rates[3], "model_hz": rates[4],
                        "work_ms_p50_p99": (1000 * np.percentile(work_samples, [50, 99])).tolist(),
                        "prepare_ms_mean": 1000 * float(np.mean(prepare_samples)),
                        "write_ms_mean": 1000 * float(np.mean(write_samples)),
                        "write_ms_max": 1000 * max(write_samples),
-                       "state_age_ms": 1000 * (report_now - state.received),
+                       "state_age_ms": 1000 * (report_now - status.received),
                        "missed_send_slots": scheduler.missed,
                        "crc_errors": crc_errors.value}
                 report["windows"].append(row)
                 print(f"mode={row['mode']} | 发送={rates[0]:.1f} Hz | 接收命令={rates[1]:.1f} Hz | "
-                      f"RX={rates[2]:.1f} Hz | 模型={rates[3]:.1f} Hz | "
+                      f"RX={rates[2]:.1f} Hz | 控制={rates[3]:.1f} Hz | 模型={rates[4]:.1f} Hz | "
                       f"prepare={row['prepare_ms_mean']:.3f} ms | "
                       f"write={row['write_ms_mean']:.3f}/{row['write_ms_max']:.3f} ms(avg/max) | "
                       f"missed={scheduler.missed}", flush=True)
@@ -252,8 +267,8 @@ def main():
                       modes_seen=sorted(seen_modes), stopped_by_signal=stopping)
         if crc_errors.value or robot.bad_states:
             raise RuntimeError("Local DDS validation reported invalid command/state samples")
-        if shared.failed.value:
-            raise RuntimeError(_error_detail(shared.errors, "ONNX worker failed"))
+        if commands.failed.value:
+            raise RuntimeError(_error_detail(commands.errors, "Control worker failed"))
         if not stopping and report["received_count"] == 0:
             raise RuntimeError("Local command reader did not receive any LowCmd samples")
         if not stopping and seen_modes != {"DAMPING", "DEFAULT", "POLICY"}:
@@ -267,13 +282,14 @@ def main():
         report["error"] = f"{type(error).__name__}: {error}"
         raise
     finally:
-        shared.stop.set()
+        commands.stop.set()
         sim_stop.set()
         if robot is not None:
             robot.close()
-        _stop_process(worker, shared.stop)
+        if worker is not None:
+            _stop_process(worker, commands.stop)
         _stop_process(simulation, sim_stop)
-        shared.errors.close()
+        commands.errors.close()
         sim_errors.close()
         if args.output is not None:
             args.output.parent.mkdir(parents=True, exist_ok=True)

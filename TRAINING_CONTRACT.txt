@@ -65,7 +65,7 @@ vx、vy 使用 pelvis yaw 对齐的水平坐标系，单位 m/s；yaw rate 是�
 
 历史初始化依据 mjlab.utils.buffers.CircularBuffer.append 的首次回填行为；
 观察顺序同时由模型 history_frame_order=oldest_to_newest 确认。训练 observation
-manager 每个 step 的 history 只推进一次。发送 1000Hz 底层命令不能重复推进历史。
+manager 每个 step 的 history 只推进一次。发送 500Hz 底层命令不能重复推进历史。
 
 IMU
 
@@ -156,8 +156,10 @@ clip=null；只在最终腰 yaw 位置目标执行硬限位的 92% 裁剪：[-2.
 周期与输入命令范围
 
 训练物理步长 0.005s，decimation=4，policy 步长 0.02s，即 50Hz。
-实机底层发送采用用户要求的 0.001s（1000Hz），独立于 50Hz 推理；两次推理间
-保持最新位置及 PD 目标。CPU ONNX Runtime 的 intra_op_num_threads=4，
+实机底层发送采用用户最新要求的 0.002s（500Hz），独立于50Hz控制与推理；
+两次推理间原样重发最新位置及PD目标，不插值。目标变换、训练裁剪与有限值
+检查位于50Hz控制侧，500Hz发送侧检查阻尼与超时并按命令序号重发缓存包。
+CPU ONNX Runtime 的 intra_op_num_threads=4，
 inter_op_num_threads=1、sequential execution；4 是推理并行线程总设置，
 不是创建四个并发模型/四份互相独立的缓存。
 
