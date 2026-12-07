@@ -1,0 +1,178 @@
+{
+  "date": "2026-12-07",
+  "reviewed_base_commit": "5b90357a95162bcbb270c8172f7a950ccb415661",
+  "scope": "Public G1 real-deployment source comparison plus local deterministic reproductions. Public downloaded code was read, not executed. No physical robot connected.",
+  "repositories": [
+    {
+      "repo": "unitreerobotics/unitree_rl_gym",
+      "url": "https://github.com/unitreerobotics/unitree_rl_gym",
+      "stars": 3697,
+      "default_branch": "main",
+      "sha": "276801e46c5d433564f24658bac64f254b7d2d4b",
+      "last_commit_date": "2025-07-25T10:20:21Z",
+      "description": null,
+      "queried_client_date": "2026-12-07"
+    },
+    {
+      "repo": "fan-ziqi/rl_sar",
+      "url": "https://github.com/fan-ziqi/rl_sar",
+      "stars": 1521,
+      "default_branch": "main",
+      "sha": "376d42c9b128f963ab08579762d5a216a976ce39",
+      "last_commit_date": "2026-08-16T10:59:47Z",
+      "description": "Simulation verification and physical deployment of robot reinforcement learning algorithms, suitable for quadruped robots, wheeled robots, and humanoid robots. \"sar\" represents \"simulation and real\"",
+      "queried_client_date": "2026-12-07"
+    },
+    {
+      "repo": "unitreerobotics/unitree_rl_lab",
+      "url": "https://github.com/unitreerobotics/unitree_rl_lab",
+      "stars": 1484,
+      "default_branch": "main",
+      "sha": "4960b84732b0c2ec593dccbfe963fda1bcd7b1e3",
+      "last_commit_date": "2025-11-19T04:08:01Z",
+      "description": "This is a repository for reinforcement learning implementation for Unitree robots, based on IsaacLab.",
+      "queried_client_date": "2026-12-07"
+    },
+    {
+      "repo": "unitreerobotics/unitree_rl_mjlab",
+      "url": "https://github.com/unitreerobotics/unitree_rl_mjlab",
+      "stars": 751,
+      "default_branch": "main",
+      "sha": "2d393b4a0b12fa03df4abe09fe63fa45c31675b3",
+      "last_commit_date": "2026-12-06T15:12:30Z",
+      "description": "This is a repository for reinforcement learning implementation for Unitree robots, based on Mujoco.",
+      "queried_client_date": "2026-12-07"
+    },
+    {
+      "repo": "Hellod035/LeggedLab",
+      "url": "https://github.com/Hellod035/LeggedLab",
+      "stars": 612,
+      "default_branch": "main",
+      "sha": "708d90ba398697f759d4e4b38d237fdd266df782",
+      "last_commit_date": "2025-05-30T02:19:35Z",
+      "description": "Direct IsaacLab Workflow for Legged Robots",
+      "queried_client_date": "2026-12-07"
+    },
+    {
+      "repo": "Hellod035/LeggedLabDeploy",
+      "url": "https://github.com/Hellod035/LeggedLabDeploy",
+      "stars": 100,
+      "default_branch": "main",
+      "sha": "93736b4466b9de2a75cb9b0099cbce6cbacdd86a",
+      "last_commit_date": "2025-05-16T11:24:33Z",
+      "description": null,
+      "queried_client_date": "2026-12-07"
+    }
+  ],
+  "selection": "Relevant popular projects, not an exhaustive GitHub ranking. LeggedLabDeploy is the 100-star deployment companion to 612-star LeggedLab.",
+  "confirmed_local_bugs": [
+    {
+      "id": "stale_tick_refresh",
+      "severity": "P2",
+      "status": "fixed",
+      "trigger": "Valid-CRC LowState ticks 2000,1000,2000,1000 with differing joint values.",
+      "before": "All frames accepted; old joint values replace current state and each arrival refreshes freshness.",
+      "after": "uint32 modular forward ordering; duplicates retain duplicate classification; backwards/ambiguous half-range packets are rejected without replacing accepted state or freshness. Natural wrap remains valid.",
+      "limitations": "uint32 tick alone cannot distinguish every reboot from natural wrap; no incident log demonstrates that reversed ticks caused the reported fall."
+    },
+    {
+      "id": "repeated_emergency_generation",
+      "severity": "P1",
+      "status": "fixed",
+      "trigger": "After first stop, sender pauses while worker acknowledges and re-enters DEFAULT; second stop arrives before sender observes recovery.",
+      "before": "inhibited flag suppresses generation change; releasing stop can reactivate the previous DEFAULT command.",
+      "after": "A new stop also invalidates an already acknowledged active command while inhibited; repeated held stop does not repeatedly increment generations."
+    },
+    {
+      "id": "stop_edge_overwritten",
+      "severity": "P1",
+      "status": "fixed",
+      "trigger": "A valid stop-button press and release arrive while sender/control sampling is delayed.",
+      "before": "Latest-only shared state retains release; received stop edge can disappear.",
+      "after": "Received Down/Up edges are counted. POLICY entry records its Up counter so the entry chord is distinguishable from a later Up stop. Counters and generation invalidate older outputs.",
+      "limitations": "This retains received events; it cannot reconstruct remote packets that never arrived."
+    }
+  ],
+  "aligned_or_intentional_differences": [
+    {
+      "topic": "Position control",
+      "conclusion": "PR=0, motor mode1, q+Kp+Kd, dq=tau=0 align with official deployment; no double PD or torque-command conversion.",
+      "source": "https://github.com/unitreerobotics/unitree_rl_mjlab/blob/2d393b4a0b12fa03df4abe09fe63fa45c31675b3/deploy/include/FSM/State_RLBase.h#L22"
+    },
+    {
+      "topic": "Independent timing",
+      "conclusion": "LeggedLabDeploy explicitly configures 50Hz inference and 500Hz sending; rl_sar configures 200Hz/50Hz. These are configured rates, not measurements made by this audit. Local 500Hz resend remains independent from 50Hz inference.",
+      "sources": [
+        "https://github.com/Hellod035/LeggedLabDeploy/blob/93736b4466b9de2a75cb9b0099cbce6cbacdd86a/deploy.py#L56",
+        "https://github.com/fan-ziqi/rl_sar/blob/376d42c9b128f963ab08579762d5a216a976ce39/policy/g1/base.yaml#L4"
+      ]
+    },
+    {
+      "topic": "IMU",
+      "conclusion": "Both local exported models use pelvis IMU. HG LowState contains pelvis quaternion/gyro; secondary IMU is torso. No waist rotation conversion is indicated.",
+      "source": "https://github.com/unitreerobotics/unitree_sdk2/blob/b7fec6020eb93d4c059a6edf19905e12a75a8d3d/example/g1/low_level/g1_ankle_swing_example.cpp#L230"
+    },
+    {
+      "topic": "Joint order",
+      "conclusion": "Local training and MJLab use SDK order0..28. Isaac Lab policies use interleaved joint_ids_map and must not be copied onto these weights.",
+      "sources": [
+        "https://github.com/unitreerobotics/unitree_rl_mjlab/blob/2d393b4a0b12fa03df4abe09fe63fa45c31675b3/deploy/robots/g1/config/policy/velocity/v0/params/deploy.yaml#L1",
+        "https://github.com/unitreerobotics/unitree_rl_lab/blob/4960b84732b0c2ec593dccbfe963fda1bcd7b1e3/deploy/robots/g1_29dof/config/policy/velocity/v0/params/deploy.yaml#L1"
+      ]
+    },
+    {
+      "topic": "Upper-body PD",
+      "conclusion": "Local gains match original training. RL Gym 12-action policy holds upper body/waist fixed and uses higher gains. Other rl_sar whole-body policies use the same low-gain family as local; difference is not a gain transcription bug.",
+      "sources": [
+        "https://github.com/unitreerobotics/unitree_rl_gym/blob/276801e46c5d433564f24658bac64f254b7d2d4b/deploy/deploy_real/configs/g1.yaml#L12",
+        "https://github.com/fan-ziqi/rl_sar/blob/376d42c9b128f963ab08579762d5a216a976ce39/policy/g1/whole_body_tracking/gangnam_style/config.yaml#L14"
+      ]
+    },
+    {
+      "topic": "Observation and previous action",
+      "conclusion": "Keep raw previous action before scaling; ONNX normalization is embedded. Cane97x12 plus cache/h/height and velocity98 single-frame are separate model contracts. Do not import external gyro/dq scaling, joint mapping or history length.",
+      "source": "https://github.com/unitreerobotics/unitree_rl_mjlab/blob/2d393b4a0b12fa03df4abe09fe63fa45c31675b3/deploy/include/isaaclab/manager/action_manager.h#L83"
+    },
+    {
+      "topic": "Velocity phase",
+      "conclusion": "Preserve original-run norm(vx,vy,wz)<.1, 0.6s period, initial step0. Latest MJLab C++ uses hypot(vx,vy)+abs(wz)<=.1 and increments step before obs; copying latest deployment would change the old model inputs.",
+      "sources": [
+        "https://github.com/unitreerobotics/unitree_rl_mjlab/blob/1425b15f73bd4095f0df53709d7c389c3eb9e790/src/tasks/velocity/mdp/observations.py#L47",
+        "https://github.com/unitreerobotics/unitree_rl_mjlab/blob/2d393b4a0b12fa03df4abe09fe63fa45c31675b3/deploy/include/isaaclab/envs/mdp/observations/observations.h#L152"
+      ]
+    }
+  ],
+  "regression_tests": {
+    "python3.10_passed": 243,
+    "python3.8_passed": 243
+  },
+  "transport_test_report": "validation/github_review_transport_20261207.json",
+  "unchanged": [
+    "policy weights",
+    "PD gains",
+    "joint order",
+    "observation layout",
+    "cache update",
+    "500Hz resend",
+    "50Hz inference",
+    "no policy target interpolation"
+  ],
+  "incident_causation": "UNRESOLVED. Bugs concern state freshness and stop handling; no physical incident trace establishes them as the cause of joystick-triggered oscillation.",
+  "source_sha256": {
+    "g1_cane_controller.py": "969e567e943908551b61338f537bd6e153d1a1fcd9061961a2a7fbd9dbb9c2ed",
+    "control_runtime.py": "8de2b92b612271cff027c3a68409112954aa9e9674245c3ec2766e9bc41d9d77",
+    "cane_policy.py": "18ac02a8535a61c86c442a784d35a318fe803d1ec6ea22dd4ce228bf9710d839",
+    "velocity_policy.py": "295ef335e1dd1d68c1b105bc117a796c1359cc7f2f056b0691d1a33872d5a31d",
+    "command_transport.py": "fb6849bbca133730035e0c28dfcfc34fe3cff66d8f8180b3da7ef33748da7f95",
+    "policy_contract.json": "b4fe837b33ec01075b7bd8a61bfd09ef3a42ab8640d694fa55e5d20c5717812f",
+    "policy_contract_velocity.json": "aa99d5b8ddc4edd15d966a8f089a320dc42f0a0a7e08978f4cf12d97d730a593"
+  },
+  "physics_test_report": "validation/github_review_physics_20261207.json",
+  "reproduction_tests": [
+    "test_controller.py::test_older_and_repeated_ticks_preserve_latest_state_until_a_newer_packet",
+    "test_control_runtime.py::test_second_stop_invalidates_resumed_default_even_if_sender_missed_first_ack",
+    "test_control_runtime.py::test_received_down_then_release_is_preserved_for_next_sender_read",
+    "test_control_runtime.py::test_short_up_after_policy_entry_survives_latest_state_overwrite",
+    "test_control_runtime.py::test_first_policy_frame_uses_its_entry_baseline_not_previous_sender_mode"
+  ]
+}

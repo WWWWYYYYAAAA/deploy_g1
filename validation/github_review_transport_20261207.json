@@ -1,0 +1,306 @@
+{
+  "platform": "Linux-6.8.0-149-generic-x86_64-with-glibc2.2.5",
+  "machine": "x86_64",
+  "python": "3.8.20",
+  "interface": "lo",
+  "domain": 194,
+  "state_topic": "g1_local_benchmark_1fe75bdacdcc4f0e8bfc6ab70b257303_state",
+  "command_topic": "g1_local_benchmark_1fe75bdacdcc4f0e8bfc6ab70b257303_command",
+  "send_period_seconds": 0.002,
+  "target_send_hz": 500.0,
+  "target_state_hz": 500.0,
+  "target_policy_hz": 50,
+  "control_process": "50 Hz state machine, initialization targets, observations and ONNX",
+  "sender_path": "lightweight status/command read, watchdog and versioned DDS write",
+  "physical_robot_connected": false,
+  "measurement": "successful SDK writes and commands delivered to a local DDS reader",
+  "limits": "Synthetic localhost load; not an ARM or physical-robot timing guarantee.",
+  "logging_enabled": true,
+  "windows": [
+    {
+      "elapsed": 1.0001230240013683,
+      "mode": "DAMPING",
+      "reason": "damping",
+      "send_hz": 500.9383725569691,
+      "received_hz": 499.93849556583746,
+      "state_rx_hz": 499.93849556583746,
+      "control_hz": 49.99384955658374,
+      "model_hz": 0.0,
+      "work_ms_p50_p99": [
+        0.031791001674719155,
+        0.12429800699464977
+      ],
+      "prepare_ms_mean": 0.0018816728966529975,
+      "write_ms_mean": 0.012172995865514165,
+      "write_ms_max": 0.274614998488687,
+      "state_age_ms": 1.931057995534502,
+      "missed_send_slots": 0,
+      "crc_errors": 0,
+      "log_dropped": 0,
+      "log_failed": false
+    },
+    {
+      "elapsed": 2.002110608998919,
+      "mode": "DAMPING",
+      "reason": "damping",
+      "send_hz": 500.00619518776244,
+      "received_hz": 500.00619518776244,
+      "state_rx_hz": 500.00619518776244,
+      "control_hz": 49.90081788301023,
+      "model_hz": 0.0,
+      "work_ms_p50_p99": [
+        0.06347100134007633,
+        0.12187300308141857
+      ],
+      "prepare_ms_mean": 0.0017179462195703102,
+      "write_ms_mean": 0.015782245241724578,
+      "write_ms_max": 0.05460499960463494,
+      "state_age_ms": 1.8950389930978417,
+      "missed_send_slots": 0,
+      "crc_errors": 0,
+      "log_dropped": 0,
+      "log_failed": false
+    },
+    {
+      "elapsed": 3.0021587399969576,
+      "mode": "DAMPING",
+      "reason": "damping",
+      "send_hz": 499.9759356592214,
+      "received_hz": 499.9759356592214,
+      "state_rx_hz": 499.9759356592214,
+      "control_hz": 49.99759356592214,
+      "model_hz": 0.0,
+      "work_ms_p50_p99": [
+        0.03382949944352731,
+        0.11350214059348217
+      ],
+      "prepare_ms_mean": 0.0014278377930168062,
+      "write_ms_mean": 0.011618422024184838,
+      "write_ms_max": 0.04264200106263161,
+      "state_age_ms": 1.8915219989139587,
+      "missed_send_slots": 0,
+      "crc_errors": 0,
+      "log_dropped": 0,
+      "log_failed": false
+    },
+    {
+      "elapsed": 4.002170110004954,
+      "mode": "DEFAULT",
+      "reason": "moving to default pose",
+      "send_hz": 499.99431506063956,
+      "received_hz": 499.99431506063956,
+      "state_rx_hz": 499.99431506063956,
+      "control_hz": 49.99943150606396,
+      "model_hz": 0.0,
+      "work_ms_p50_p99": [
+        0.028694506909232587,
+        0.4417221850599162
+      ],
+      "prepare_ms_mean": 0.007050046318909153,
+      "write_ms_mean": 0.02790338228805922,
+      "write_ms_max": 0.33092200465034693,
+      "state_age_ms": 1.9743599987123162,
+      "missed_send_slots": 0,
+      "crc_errors": 0,
+      "log_dropped": 0,
+      "log_failed": false
+    },
+    {
+      "elapsed": 5.004119050994632,
+      "mode": "DEFAULT",
+      "reason": "moving to default pose",
+      "send_hz": 500.02547984644394,
+      "received_hz": 500.02547984644394,
+      "state_rx_hz": 500.02547984644394,
+      "control_hz": 49.90274249964511,
+      "model_hz": 0.0,
+      "work_ms_p50_p99": [
+        0.03288300649728626,
+        0.46788300096523017
+      ],
+      "prepare_ms_mean": 0.008096621354842955,
+      "write_ms_mean": 0.030617099747939146,
+      "write_ms_max": 0.47833399730734527,
+      "state_age_ms": 1.9157889910275117,
+      "missed_send_slots": 0,
+      "crc_errors": 0,
+      "log_dropped": 0,
+      "log_failed": false
+    },
+    {
+      "elapsed": 6.006101614999352,
+      "mode": "DEFAULT",
+      "reason": "moving to default pose",
+      "send_hz": 500.0087007478504,
+      "received_hz": 500.0087007478504,
+      "state_rx_hz": 500.0087007478504,
+      "control_hz": 49.901067938907225,
+      "model_hz": 0.0,
+      "work_ms_p50_p99": [
+        0.02709199907258153,
+        0.4042920045321807
+      ],
+      "prepare_ms_mean": 0.004802443134271263,
+      "write_ms_mean": 0.01992441555452598,
+      "write_ms_max": 0.2989109925692901,
+      "state_age_ms": 1.7842969973571599,
+      "missed_send_slots": 0,
+      "crc_errors": 0,
+      "log_dropped": 0,
+      "log_failed": false
+    },
+    {
+      "elapsed": 7.006116181000834,
+      "mode": "POLICY",
+      "reason": "policy",
+      "send_hz": 499.9927171053415,
+      "received_hz": 499.9927171053415,
+      "state_rx_hz": 499.9927171053415,
+      "control_hz": 49.99927171053415,
+      "model_hz": 47.99930084211278,
+      "work_ms_p50_p99": [
+        0.03553300484782085,
+        0.5055086316133384
+      ],
+      "prepare_ms_mean": 0.008926330076064914,
+      "write_ms_mean": 0.033615431922953576,
+      "write_ms_max": 0.3346089943079278,
+      "state_age_ms": 1.9126130064250901,
+      "missed_send_slots": 0,
+      "crc_errors": 0,
+      "log_dropped": 0,
+      "log_failed": false
+    },
+    {
+      "elapsed": 8.00615085499885,
+      "mode": "POLICY",
+      "reason": "policy",
+      "send_hz": 499.98266360211426,
+      "received_hz": 499.98266360211426,
+      "state_rx_hz": 499.98266360211426,
+      "control_hz": 49.998266360211424,
+      "model_hz": 49.998266360211424,
+      "work_ms_p50_p99": [
+        0.02858950028894469,
+        0.4704138236411381
+      ],
+      "prepare_ms_mean": 0.008255159831605852,
+      "write_ms_mean": 0.0285128079704009,
+      "write_ms_max": 0.3425739996600896,
+      "state_age_ms": 1.9412380061112344,
+      "missed_send_slots": 0,
+      "crc_errors": 0,
+      "log_dropped": 0,
+      "log_failed": false
+    }
+  ],
+  "duration_seconds": 9.000088393993792,
+  "send_count": 4500,
+  "received_count": 4500,
+  "state_rx_count": 4500,
+  "send_hz": 499.9950892707981,
+  "missed_send_slots": 0,
+  "crc_errors": 0,
+  "bad_states": 0,
+  "modes_seen": [
+    "DAMPING",
+    "DEFAULT",
+    "POLICY"
+  ],
+  "stopped_by_signal": false,
+  "status": "PASS",
+  "status_scope": "Transport/CRC/mode checks and, when enabled, complete log flush; inspect measured Hz for performance.",
+  "process_cleanup": {
+    "control": {
+      "started": true,
+      "forced": false,
+      "alive": false,
+      "exitcode": 0
+    },
+    "receiver": {
+      "started": true,
+      "forced": false,
+      "alive": false,
+      "exitcode": 0
+    },
+    "simulator": {
+      "started": true,
+      "forced": false,
+      "alive": false,
+      "exitcode": 0
+    }
+  },
+  "log_summary": {
+    "format_version": 1,
+    "completed": true,
+    "healthy": true,
+    "errors": [],
+    "sources": {
+      "send": {
+        "attempted": 4512,
+        "emitted": 4512,
+        "dropped": 0,
+        "full_drops": 0,
+        "lock_drops": 0,
+        "invalid_drops": 0,
+        "closed_drops": 0,
+        "failed_drops": 0,
+        "error_count": 0,
+        "written": 4512,
+        "last_error": null,
+        "queued": 0,
+        "unwritten": 0,
+        "sequence_gaps": 0
+      },
+      "state": {
+        "attempted": 4525,
+        "emitted": 4525,
+        "dropped": 0,
+        "full_drops": 0,
+        "lock_drops": 0,
+        "invalid_drops": 0,
+        "closed_drops": 0,
+        "failed_drops": 0,
+        "error_count": 0,
+        "written": 4525,
+        "last_error": null,
+        "queued": 0,
+        "unwritten": 0,
+        "sequence_gaps": 0
+      },
+      "policy": {
+        "attempted": 455,
+        "emitted": 455,
+        "dropped": 0,
+        "full_drops": 0,
+        "lock_drops": 0,
+        "invalid_drops": 0,
+        "closed_drops": 0,
+        "failed_drops": 0,
+        "error_count": 0,
+        "written": 455,
+        "last_error": null,
+        "queued": 0,
+        "unwritten": 0,
+        "sequence_gaps": 0
+      }
+    },
+    "volumes": [
+      {
+        "name": "volume_000001.g1log.gz",
+        "closed": true,
+        "records": 7953,
+        "uncompressed_bytes": 16739615,
+        "compressed_bytes": 2176774
+      },
+      {
+        "name": "volume_000002.g1log.gz",
+        "closed": true,
+        "records": 1539,
+        "uncompressed_bytes": 6217667,
+        "compressed_bytes": 2235750
+      }
+    ]
+  },
+  "log_directory": "/tmp/g1-review-stop-benchmark-20261207"
+}

@@ -266,7 +266,9 @@ Cane 训练 simplified_mode 实际开放地形采样 vx=[-0.5,1.0]、vy=[-0.5,0.
 最大关节速度、状态接收年龄；每20ms记录一次，Ctrl+C/SIGTERM 保存已采集部分。
 产生 inputs.npz 和 inputs.json；NPZ 含 q、dq、quat(wxyz)、gyro、axes、keys、
 command、gravity、tick、时间戳、state_age（秒）及 present/fresh/new_tick 标志。
-没有状态的样本保留 NaN；同一tick不会刷新接收时间，超过100ms标为STALE。
+没有状态的样本保留 NaN；重复tick不会刷新接收时间，逆序tick会被拒绝，
+uint32正常回绕仍有效。只剩旧包时超过100ms标为STALE。机器人重启造成tick
+明显回退时，应重启部署重新接管，不自动接受新的tick基线继续旧策略。
 state_age 是本机接收后的时间，不代表硬件时间戳或完整网络延迟。
 JSON 包含接收/拒收数量、输入范围、Python/架构、git版本和配置哈希；
 加 --hash-model 可仅计算模型文件哈希，不进行推理。无git时版本记录为null。
@@ -336,6 +338,28 @@ analysis.json 包含日志完整性、实际记录频率、各关节峰值、观
 可在目标电脑离线测量开启日志后的频率（固定lo/domain194，不连接机器人）：
   python3 -E benchmark_transport.py --duration 9 --log-dir /tmp/g1_log_benchmark
 每次请使用新的测试目录；日志初始化失败会在接管机器人前停止启动。
+
+2026-12-07 公开部署代码对照与运行时修复
+
+审查了unitree_rl_gym(3697 star)、rl_sar(1521)、unitree_rl_lab(1484)、
+unitree_rl_mjlab(751)，以及LeggedLab(612)的独立部署库LeggedLabDeploy(100)。
+数字为本次GitHub API查询快照；固定commit和逐项引用保存在
+validation/github_deployment_review_20261207.json。
+
+本轮修复了逆序状态刷新新鲜度、重复急停未撤销已恢复命令，以及短按急停被
+最新状态覆盖的问题。接收端保留有效L2+下/上的累计按下次数；POLICY记录
+进入时的上键计数，使进入按键与后续退出按键可区分。发送端只增加标量比较，
+不增加插值、逐关节检查或推理。策略权重、训练PD、观测/缓存和频率均未修改。
+这能处理已接收到的按键事件，不能恢复网络中未到达的数据包。
+
+官方rl_gym的12动作策略固定腰/手臂，不能将其大PD直接用于本包29动作模型；
+rl_lab的Isaac交错关节映射、缩放和5帧history也不能移植到本包权重。
+新版mjlab的phase规则与本包旧velocity checkpoint存在版本差异，本包继续
+遵循原训练配置。上述修复尚未被现场事故日志证实为实机推杆发散的根因。
+修复后Python3.8/3.10各243项测试通过。Python3.8本机DDS测试9秒发送/接收
+4500包，499.995Hz、漏槽0、CRC错误0；两套MuJoCo前推回归也通过。
+验证见validation/github_review_transport_20261207.json和physics对应报告；
+均为x86本机结果，不代表ARM板或实机测试。
 
 Cane 缓存保留和提取
 

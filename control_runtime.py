@@ -31,6 +31,7 @@ class CommandSnapshot:
     produced: float = 0.
     model_count: int = 0
     infer_seconds: float = 0.
+    entry_up_count: int = -1  # Unknown for legacy commands; fixed per POLICY epoch.
 
 
 def _readonly(values):
@@ -43,8 +44,8 @@ class SharedCommands:
     """Single control writer; sender reads without waiting for the writer lock."""
 
     def __init__(self, context):
-        # q/kp/kd (87) followed by eight scalar metadata fields, including seq.
-        self.data = context.Array("d", 95)
+        # q/kp/kd (87) followed by nine scalar metadata fields, including seq.
+        self.data = context.Array("d", 96)
         self.ready = context.Event()
         self.enabled = context.Event()
         self.stop = context.Event()
@@ -56,7 +57,7 @@ class SharedCommands:
         self.emergency_generation = context.Value("Q", 0, lock=False)
 
     def publish(self, q, kp, kd, *, mode, epoch, generation, sampled,
-                produced=None, model_count=0, infer_seconds=0.):
+                produced=None, model_count=0, infer_seconds=0., entry_up_count=-1):
         """Validate a complete 50 Hz command, publish atomically, return its seq."""
         values = tuple(np.asarray(value, dtype=np.float32) for value in (q, kp, kd))
         if any(value.shape != (29,) or not np.isfinite(value).all() for value in values):
@@ -67,12 +68,14 @@ class SharedCommands:
             raise ValueError("Invalid command timing metadata")
         if any(int(value) != value or value < 0 for value in (epoch, generation, model_count)):
             raise ValueError("Invalid command sequence metadata")
+        if int(entry_up_count) != entry_up_count or entry_up_count < -1:
+            raise ValueError("Invalid POLICY entry Up count")
         with self.data.get_lock():
             data = np.frombuffer(self.data.get_obj(), dtype=np.float64)
             sequence = int(data[87]) + 1
             data[:29], data[29:58], data[58:87] = values
             data[87:] = (sequence, int(mode), epoch, generation, sampled,
-                         produced, model_count, infer_seconds)
+                         produced, model_count, infer_seconds, entry_up_count)
         return sequence
 
     def read(self, previous):
@@ -89,7 +92,7 @@ class SharedCommands:
         return CommandSnapshot(
             _readonly(data[:29]), _readonly(data[29:58]), _readonly(data[58:87]),
             int(data[87]), Mode(int(data[88])), int(data[89]), int(data[90]),
-            data[91], data[92], int(data[93]), data[94],
+            data[91], data[92], int(data[93]), data[94], int(data[95]),
         )
 
 
@@ -102,6 +105,7 @@ class CommandGuard:
         self.inhibited = False
         self.mode, self.reason = Mode.DAMPING, "startup"
         self._up = True  # A held POLICY-entry chord is not a second press.
+        self._down_presses = 0
         self._damping = CommandSnapshot(
             _readonly(np.zeros(29)), _readonly(np.zeros(29)),
             _readonly(np.full(29, damping_kd)),
@@ -112,10 +116,22 @@ class CommandGuard:
         rising = up and not self._up
         if status is not None:
             self._up = up
+        down_presses = (int(getattr(status, "down_presses", 0))
+                        if status is not None else self._down_presses)
+        new_down = down_presses != self._down_presses
+        self._down_presses = down_presses
         down = status is not None and bool(status.keys & L2 and status.keys & DOWN)
-        if down:
+        up_presses = int(getattr(status, "up_presses", -1))
+        counted_policy = (command is not None and command.mode == Mode.POLICY
+                          and command.entry_up_count >= 0 and up_presses >= 0)
+        # Compare against the actual pending POLICY command, even if this is
+        # the sender's first view of that epoch. The Up that entered POLICY is
+        # its baseline; any later Up remains a stop after the key is released.
+        stop_up = (up_presses > command.entry_up_count if counted_policy
+                   else rising and self.mode == Mode.POLICY)
+        if down or new_down:
             reason = "L2+Down"
-        elif rising and self.mode == Mode.POLICY:
+        elif stop_up:
             reason = "L2+Up"
         elif status is None or not 0 <= now - status.received <= self.state_timeout:
             reason = "stale LowState"
@@ -129,7 +145,16 @@ class CommandGuard:
         else:
             reason = None
         if reason is not None:
-            if not self.inhibited:
+            # The worker may already have acknowledged an earlier stop and
+            # processed a fresh DEFAULT/POLICY request while this sender was
+            # descheduled. A newly observed stop must invalidate that active
+            # command, even if the sender never observed the intermediate
+            # damping acknowledgement. Repeated stop levels with an older
+            # generation (or an acknowledged damping command) remain one stop.
+            acknowledged_active = (command is not None
+                and command.generation == self.commands.emergency_generation.value
+                and command.mode != Mode.DAMPING)
+            if not self.inhibited or acknowledged_active or new_down:
                 self.commands.emergency_generation.value += 1
                 self._damping = replace(
                     self._damping, generation=int(self.commands.emergency_generation.value))
@@ -166,6 +191,7 @@ def control_worker(commands, states, contract, init_seconds, damping_kd, limits,
     policy = history = core = None
     active = False
     policy_epoch = -1
+    policy_entry_up_count = -1
     previous_action = np.zeros(29, dtype=np.float32)
     model_count = 0
     log_error_reported = False
@@ -216,13 +242,14 @@ def control_worker(commands, states, contract, init_seconds, damping_kd, limits,
                                  epoch=np.array(policy_epoch))
 
     def reset_policy(epoch):
-        nonlocal active, policy_epoch
+        nonlocal active, policy_epoch, policy_entry_up_count
         old_epoch, was_active = policy_epoch, active
         save()
         policy.reset()
         history.reset()
         previous_action.fill(0)
         active, policy_epoch = False, epoch
+        policy_entry_up_count = -1
         emit("policy_reset", {"old_epoch": old_epoch, "epoch": epoch,
                               "was_active": was_active, "model_count": model_count,
                               "reason": core.reason, "policy_steps": 0})
@@ -269,6 +296,7 @@ def control_worker(commands, states, contract, init_seconds, damping_kd, limits,
                         if not active or policy_epoch != core.epoch:
                             reset_policy(core.epoch)
                             previous_result = None
+                            policy_entry_up_count = int(getattr(state, "up_presses", -1))
                         started = time.monotonic()
                         if velocity_profile:
                             frame = compose_velocity_observation(
@@ -290,6 +318,7 @@ def control_worker(commands, states, contract, init_seconds, damping_kd, limits,
                             step_arrays.update(memory_arrays("before"))
                             step_metadata = {"inference_epoch": core.epoch,
                                              "inference_generation": handled_generation,
+                                             "inference_entry_up_count": policy_entry_up_count,
                                              "infer_started": started,
                                              "model_started": time.monotonic(),
                                              "policy_steps_before": policy.steps}
@@ -350,13 +379,16 @@ def control_worker(commands, states, contract, init_seconds, damping_kd, limits,
                     sequence = commands.publish(target, kp, kd, mode=core.mode, epoch=core.epoch,
                                                 generation=handled_generation, sampled=state.received,
                                                 produced=produced, model_count=model_count,
-                                                infer_seconds=infer_seconds)
+                                                infer_seconds=infer_seconds,
+                                                entry_up_count=policy_entry_up_count)
                     if log_client is not None:
                         metadata = {"mode_before": int(mode_before), "mode": int(core.mode),
                                     "reason": core.reason, "epoch": core.epoch,
                                     "generation": handled_generation,
                                     "emergency_generation_at_log": int(commands.emergency_generation.value),
                                     "keys": int(state.keys), "received": state.received,
+                                    "up_presses": int(getattr(state, "up_presses", -1)),
+                                    "entry_up_count": policy_entry_up_count,
                                     "sampled": state.received, "produced": produced,
                                     "model_count": model_count, "control_loop": int(commands.loops.value),
                                     "command_sequence": sequence, "infer_seconds": infer_seconds}

@@ -317,6 +317,88 @@ def test_actual_sdk_lowstate_pelvis_imu_joint_fields_and_duplicate_tick(sdk_stat
     assert receiver.bad_states == 0
 
 
+def test_older_and_repeated_ticks_preserve_latest_state_until_a_newer_packet(
+    sdk_state_receiver, monkeypatch,
+):
+    receiver, message = sdk_state_receiver
+    message.tick = 2000
+    message.crc = receiver.crc.Crc(message)
+    monkeypatch.setattr(controller.time, "monotonic", lambda: 10.)
+    receiver.on_state(message)
+    good = receiver.latest
+    # A valid CRC does not make an older physical sample fresh. Neither its
+    # pose nor its changed buttons may replace the last accepted packet.
+    message.motor_state[12].q = -.9
+    remote = bytearray(message.wireless_remote)
+    struct.pack_into("<H", remote, 2, L2 | DOWN)
+    message.wireless_remote = list(remote)
+    for tick, now, outcome in ((1000, 10.02, 2), (2000, 10.04, 1)):
+        message.tick = tick
+        message.crc = receiver.crc.Crc(message)
+        monkeypatch.setattr(controller.time, "monotonic", lambda: now)
+        receiver.on_state(message)
+        assert receiver.latest is good and receiver.last_tick == 2000
+        assert good.received == 10. and good.keys == L2 | UP
+        assert receiver.last_outcome == outcome
+        assert receiver.bad_states == 1
+        if outcome == 2:
+            assert "Non-forward LowState tick" in receiver.last_error
+            assert "current=1000 previous=2000" in receiver.last_error
+    message.tick = 2001
+    message.crc = receiver.crc.Crc(message)
+    monkeypatch.setattr(controller.time, "monotonic", lambda: 10.06)
+    receiver.on_state(message)
+    assert receiver.latest is not good and receiver.last_tick == 2001
+    assert receiver.latest.received == 10.06
+    assert receiver.latest.keys == L2 | DOWN
+    assert receiver.latest.q[12] == np.float32(-.9)
+    assert receiver.last_outcome == 0 and receiver.bad_states == 1
+
+
+def test_lowstate_uint32_tick_wrap_is_forward(sdk_state_receiver, monkeypatch):
+    receiver, message = sdk_state_receiver
+    for tick, now in ((0xffffffff, 10.), (0, 10.001), (1, 10.002)):
+        message.tick = tick
+        message.crc = receiver.crc.Crc(message)
+        monkeypatch.setattr(controller.time, "monotonic", lambda: now)
+        receiver.on_state(message)
+        assert receiver.last_tick == tick and receiver.latest.received == now
+        assert receiver.last_outcome == 0 and receiver.bad_states == 0
+
+
+@pytest.mark.parametrize("first_tick,old_tick", (
+    (2000, 2000 + 0x80000000),  # Exactly half range has no safe ordering.
+    (0x70000000, 10),          # Large reverse jump, as after a reboot.
+    (2000, 0),                # Typical counter reset.
+    (0, 0xffffffff),          # Last sample before a completed wrap is old.
+))
+def test_reverse_or_ambiguous_ticks_expire_into_damping(
+    sdk_state_receiver, monkeypatch, core, first_tick, old_tick,
+):
+    receiver, message = sdk_state_receiver
+    # Keep the example SDK packet's UP chord from changing the state machine.
+    message.wireless_remote = [0] * 40
+    message.tick = first_tick
+    message.crc = receiver.crc.Crc(message)
+    monkeypatch.setattr(controller.time, "monotonic", lambda: 10.)
+    receiver.on_state(message)
+    good = receiver.latest
+    to_policy(core)
+    core.tick(10., good, result(core, 10.))
+    assert core.mode == Mode.POLICY
+    for now in (10.02, 10.06, 10.101):
+        message.tick = old_tick
+        message.crc = receiver.crc.Crc(message)
+        monkeypatch.setattr(controller.time, "monotonic", lambda: now)
+        receiver.on_state(message)
+        assert receiver.latest is good and receiver.last_tick == first_tick
+        assert receiver.last_outcome == 2
+        assert "Non-forward LowState tick" in receiver.last_error
+    assert receiver.bad_states == 3
+    assert_damping(core, core.tick(10.101, receiver.latest, result(core, 10.101)))
+    assert core.reason == "stale LowState"
+
+
 @pytest.mark.parametrize("fault", ("crc", "machine", "pr", "quaternion", "q_nan", "gyro_inf"))
 def test_actual_sdk_rejected_lowstates_do_not_refresh_last_good_state(sdk_state_receiver, fault):
     receiver, message = sdk_state_receiver

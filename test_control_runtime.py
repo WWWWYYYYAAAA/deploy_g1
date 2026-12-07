@@ -35,7 +35,8 @@ def status(now=10., keys=0):
     return SimpleNamespace(keys=keys, received=now, mode_machine=5)
 
 
-def publish(commands, now=10., value=.1, mode=Mode.POLICY, generation=None):
+def publish(commands, now=10., value=.1, mode=Mode.POLICY, generation=None,
+            entry_up_count=-1):
     if generation is None:
         generation = commands.emergency_generation.value
     commands.publish(
@@ -43,6 +44,7 @@ def publish(commands, now=10., value=.1, mode=Mode.POLICY, generation=None):
         np.full(29, 2., np.float32), mode=mode, epoch=2,
         generation=generation, sampled=now, produced=now,
         model_count=7, infer_seconds=.001,
+        entry_up_count=entry_up_count,
     )
     return commands.read(None)
 
@@ -121,6 +123,7 @@ def test_sender_status_reads_only_fresh_scalar_fields_without_waiting_for_receiv
     previous = states.read_status(None)
     assert previous.keys == L2 | DOWN and previous.received == 10.
     assert previous.mode_machine == 5 and previous.sequence == 1
+    assert previous.down_presses == 1
     assert not hasattr(previous, "q")
     assert states.read_status(previous) is previous
     # Independent full-state and scalar-state consumers cannot consume each
@@ -143,6 +146,64 @@ def test_sender_status_reads_only_fresh_scalar_fields_without_waiting_for_receiv
     finally:
         release.set()
         thread.join(2.)
+        states.errors.close()
+
+
+def test_received_down_then_release_is_preserved_for_next_sender_read(commands, contract):
+    states = controller.SharedRobotState(mp.get_context("spawn"))
+    sensor = RobotState(np.array(contract["default_joint_pos"], np.float32),
+                        np.zeros(29), np.array([1., 0., 0., 0.]), np.zeros(3),
+                        0, (0., 0., 0.), 10.)
+    guard = CommandGuard(commands, damping_kd=3.)
+    policy = publish(commands, now=10.)
+    try:
+        states.publish(sensor)
+        observed = states.read_status(None)
+        assert observed.down_presses == 0
+        assert guard.select(10., observed, policy) is policy
+        # Both valid receive callbacks run before the sender can read again.
+        states.publish(replace(sensor, keys=L2 | DOWN, received=10.002))
+        states.publish(replace(sensor, keys=0, received=10.006))
+        observed = states.read_status(observed)
+        assert observed.keys == 0 and observed.received == 10.006
+        assert observed.down_presses == 1
+        assert_damping(guard.select(10.008, observed, policy))
+        assert guard.reason == "L2+Down"
+        assert commands.emergency_generation.value == 1
+        assert_damping(guard.select(10.010, observed, policy))
+        assert commands.emergency_generation.value == 1
+    finally:
+        states.errors.close()
+
+
+def test_down_counter_tracks_chord_edges_and_long_hold_is_one_stop(commands, contract):
+    states = controller.SharedRobotState(mp.get_context("spawn"))
+    sensor = RobotState(np.array(contract["default_joint_pos"], np.float32),
+                        np.zeros(29), np.array([1., 0., 0., 0.]), np.zeros(3),
+                        0, (0., 0., 0.), 10.)
+    guard = CommandGuard(commands, damping_kd=3.)
+    policy = publish(commands, now=10.)
+    try:
+        states.publish(sensor)
+        observed = states.read_status(None)
+        assert guard.select(10., observed, policy) is policy
+        # Individual buttons are not the chord; repeating a held chord is one
+        # edge. A second press remains observable while already inhibited.
+        for index, (keys, presses) in enumerate((
+            (L2, 0), (DOWN, 0), (L2 | DOWN, 1), (L2 | DOWN, 1),
+            (L2 | DOWN, 1), (0, 1), (L2 | DOWN, 2), (L2 | DOWN, 2),
+        ), 1):
+            now = 10. + .002 * index
+            states.publish(replace(sensor, keys=keys, received=now))
+            observed = states.read_status(observed)
+            assert observed.down_presses == presses
+            selected = guard.select(now, observed, policy)
+            if presses:
+                assert_damping(selected)
+                assert commands.emergency_generation.value == presses
+        # The extension retains the original four-argument status constructor.
+        assert controller.RobotStatus(0, 10., 5, 1).down_presses == 0
+    finally:
         states.errors.close()
 
 
@@ -244,11 +305,152 @@ def test_sender_down_has_priority_when_new_up_and_down_arrive_together(commands)
     assert guard.reason == "L2+Down" and commands.emergency_generation.value == 1
 
 
+@pytest.mark.parametrize("saw_default", (False, True))
+def test_counted_policy_entry_up_can_stay_held_without_exiting(commands, saw_default):
+    guard = CommandGuard(commands, damping_kd=3.)
+    if saw_default:
+        default = publish(commands, mode=Mode.DEFAULT)
+        assert guard.select(10., controller.RobotStatus(0, 10., 5, 1, 0, 1), default) is default
+    policy = publish(commands, now=10.002, entry_up_count=2)
+    assert policy.entry_up_count == 2
+    for index in range(10):
+        now = 10.002 + index * .002
+        sensor = controller.RobotStatus(L2 | UP, now, 5, index + 2, 0, 2)
+        assert guard.select(now, sensor, policy) is policy
+    assert commands.emergency_generation.value == 0
+
+
+@pytest.mark.parametrize("extra_presses", (1, 2))
+def test_short_up_after_policy_entry_survives_latest_state_overwrite(
+    commands, contract, extra_presses,
+):
+    states = controller.SharedRobotState(mp.get_context("spawn"))
+    sensor = RobotState(np.array(contract["default_joint_pos"], np.float32),
+                        np.zeros(29), np.array([1., 0., 0., 0.]), np.zeros(3),
+                        0, (0., 0., 0.), 10.)
+    guard = CommandGuard(commands, damping_kd=3.)
+    try:
+        # Two startup Up presses; the second is the POLICY entry baseline.
+        for keys in (0, L2 | UP, 0, L2 | UP):
+            states.publish(replace(sensor, keys=keys))
+        observed = states.read_status(None)
+        assert observed.up_presses == states.read(None).up_presses == 2
+        policy = publish(commands, entry_up_count=2)
+        assert guard.select(10., observed, policy) is policy
+        states.publish(replace(sensor, keys=0, received=10.002))
+        for index in range(extra_presses):
+            states.publish(replace(sensor, keys=L2 | UP, received=10.004 + index * .004))
+            states.publish(replace(sensor, keys=0, received=10.006 + index * .004))
+        observed = states.read_status(observed)
+        assert observed.keys == 0 and observed.up_presses == 2 + extra_presses
+        assert_damping(guard.select(10.012, observed, policy))
+        assert guard.reason == "L2+Up"
+        assert commands.emergency_generation.value == 1
+        for now in (10.014, 10.016, 10.018):
+            assert_damping(guard.select(now, observed, policy))
+            assert commands.emergency_generation.value == 1
+    finally:
+        states.errors.close()
+
+
+@pytest.mark.parametrize("observed_up_count", (1, 2, 3))
+def test_first_policy_frame_uses_its_entry_baseline_not_previous_sender_mode(
+    commands, observed_up_count,
+):
+    guard = CommandGuard(commands, damping_kd=3.)
+    default = publish(commands, mode=Mode.DEFAULT)
+    assert guard.select(10., controller.RobotStatus(0, 10., 5, 1, 0, 1), default) is default
+    policy = publish(commands, now=10.002, entry_up_count=2)
+    sensor = controller.RobotStatus(0, 10.004, 5, 2, 0, observed_up_count)
+    selected = guard.select(10.004, sensor, policy)
+    if observed_up_count > 2:
+        assert_damping(selected)
+        assert commands.emergency_generation.value == 1
+    else:
+        # A receiver-status read can lag behind the finalized command. That
+        # does not constitute an exit; a later count still stops this epoch.
+        assert selected is policy
+        later = controller.RobotStatus(0, 10.006, 5, 3, 0, 3)
+        assert_damping(guard.select(10.006, later, policy))
+
+
+def test_new_policy_epoch_uses_new_up_baseline_and_down_keeps_priority(commands):
+    guard = CommandGuard(commands, damping_kd=3.)
+    policy = publish(commands, entry_up_count=2)
+    assert guard.select(10., controller.RobotStatus(L2 | UP, 10., 5, 1, 0, 2), policy) is policy
+    assert_damping(guard.select(10.002, controller.RobotStatus(0, 10.002, 5, 2, 0, 3), policy))
+    ack = publish(commands, now=10.004, mode=Mode.DAMPING)
+    assert guard.select(10.004, controller.RobotStatus(0, 10.004, 5, 3, 0, 3), ack) is ack
+    restarted = publish(commands, now=10.006, entry_up_count=5)
+    assert guard.select(10.006, controller.RobotStatus(L2 | UP, 10.006, 5, 4, 0, 5), restarted) is restarted
+    both = controller.RobotStatus(L2 | UP | DOWN, 10.008, 5, 5, 1, 6)
+    assert_damping(guard.select(10.008, both, restarted))
+    assert guard.reason == "L2+Down" and commands.emergency_generation.value == 2
+
+
+def test_second_stop_invalidates_resumed_default_even_if_sender_missed_first_ack(
+    commands, contract,
+):
+    """Real worker transitions during a 60 ms sender scheduling pause.
+
+    The second stop is observed by the sender, but falls between the worker's
+    samples. It must revoke the newly acknowledged generation's DEFAULT target.
+    """
+    core = controller.ControlCore(contract, init_seconds=.001)
+    guard = CommandGuard(commands, damping_kd=3.)
+
+    def sample(now, keys=0):
+        return RobotState(core.default.copy(), np.zeros(29),
+                          np.array([1., 0., 0., 0.]), np.zeros(3),
+                          keys, (0., 0., 0.), now)
+
+    def publish_core(now, output, generation):
+        commands.publish(*output, mode=core.mode, epoch=core.epoch,
+                         generation=generation, sampled=now, produced=now)
+        return commands.read(None)
+
+    core.tick(9.90, sample(9.90))
+    core.tick(9.91, sample(9.91, L2 | UP))
+    core.tick(9.92, sample(9.92))
+    core.tick(9.93, sample(9.93, L2 | UP))
+    assert core.mode == Mode.POLICY
+    result = controller.PolicyResult(np.zeros(29), 10., core.epoch, .001, 1)
+    old = publish_core(10., core.tick(10., sample(10.), result), 0)
+    assert guard.select(10., status(10.), old) is old
+    assert_damping(guard.select(10.002, status(10.002, L2 | DOWN), old))
+    assert commands.emergency_generation.value == 1
+
+    # Mirror the worker's actual response, release interlock and restart path.
+    core.damping("sender emergency")
+    publish_core(10.020, core.tick(10.020, sample(10.020), force_damping=True), 1)
+    publish_core(10.040, core.tick(10.040, sample(10.040)), 1)
+    resumed = publish_core(10.060, core.tick(10.060, sample(10.060, L2 | UP)), 1)
+    assert resumed.mode == Mode.DEFAULT
+
+    # Sender resumes without ever reading the first damping acknowledgement.
+    assert_damping(guard.select(10.062, status(10.062, L2 | DOWN), resumed))
+    assert commands.emergency_generation.value == 2
+    assert_damping(guard.select(10.064, status(10.064, L2 | DOWN), resumed))
+    assert commands.emergency_generation.value == 2  # Held level does not grow it.
+    assert_damping(guard.select(10.066, status(10.066), resumed))
+    assert guard.reason == "waiting for control acknowledgement"
+
+    # The 50 Hz worker missed Down itself; generation still makes it stop.
+    core.damping("sender emergency")
+    ack = publish_core(10.080, core.tick(10.080, sample(10.080), force_damping=True), 2)
+    assert_damping(ack)
+    assert_damping(guard.select(10.082, status(10.082, L2 | DOWN), ack))
+    assert commands.emergency_generation.value == 2
+    assert_damping(guard.select(10.084, status(10.084), ack))
+    assert_damping(guard.select(10.086, status(10.086), resumed))
+    assert commands.emergency_generation.value == 2
+
+
 def run_worker(monkeypatch, commands, contract, frames, *, init_seconds=.04,
                before_frame=None, during_infer=None, cache_dir=None, log_client=None):
     """Exercise the actual worker loop with a spy model and deterministic clock."""
     states = controller.SharedRobotState(mp.get_context("spawn"))
-    clock = SimpleNamespace(now=10., index=0)
+    clock = SimpleNamespace(now=10., index=0, states=states)
     snapshots, policies = [], []
 
     class SpyPolicy:
@@ -345,6 +547,30 @@ def test_worker_initialization_updates_once_per_control_step_and_sender_only_hol
             assert guard.select(now, status(now), item, worker_ok=True) is item
 
 
+def test_worker_freezes_policy_entry_count_when_later_short_up_is_not_sampled(
+    commands, contract, monkeypatch,
+):
+    q = np.array(contract["default_joint_pos"], np.float32)
+    frames = [(keys, q) for keys in (0, L2 | UP, 0, 0, L2 | UP, 0, 0)]
+
+    def extra_up(index, clock):
+        if index == 5:
+            for keys, received in ((L2 | UP, clock.now-.002), (0, clock.now-.001)):
+                clock.states.publish(RobotState(q.copy(), np.zeros(29),
+                    np.array([1., 0., 0., 0.]), np.zeros(3), keys, (0., 0., 0.), received))
+
+    snapshots, _ = run_worker(monkeypatch, commands, contract, frames, before_frame=extra_up)
+    assert all(item.entry_up_count == -1 for item in snapshots[:4])
+    assert all(item.mode == Mode.POLICY and item.entry_up_count == 2 for item in snapshots[4:])
+    guard = CommandGuard(commands, damping_kd=3.)
+    # Counter reached three while the worker only saw released keys; its
+    # immutable episode baseline still lets the sender stop immediately.
+    last = snapshots[-1]
+    sensor = controller.RobotStatus(0, last.produced, 5, 10, 0, 3)
+    assert_damping(guard.select(last.produced, sensor, last))
+    assert guard.reason == "L2+Up"
+
+
 @pytest.mark.parametrize("stop_key", (DOWN, UP))
 def test_worker_keeps_raw_previous_actions_and_resets_cache_history_at_new_episode(
     commands, contract, monkeypatch, tmp_path, stop_key,
@@ -364,6 +590,8 @@ def test_worker_keeps_raw_previous_actions_and_resets_cache_history_at_new_episo
     np.testing.assert_array_equal(restarted[:, 68:97], np.zeros((12, 29)))
     np.testing.assert_array_equal(first[:, 9], np.zeros(12))  # Waist command stays zero.
     assert snapshots[4].mode == snapshots[5].mode == snapshots[-1].mode == Mode.POLICY
+    assert snapshots[4].entry_up_count == snapshots[5].entry_up_count == 2
+    assert snapshots[-1].entry_up_count == (5 if stop_key == UP else 4)
     assert snapshots[-1].epoch > snapshots[5].epoch
     assert snapshots[-1].model_count == 3
     assert_damping(snapshots[6])

@@ -73,6 +73,7 @@ class RobotState:
     axes: tuple[float, float, float]  # lx, ly, rx
     received: float
     mode_machine: int = 5
+    up_presses: int = -1  # -1 denotes a legacy state without event counters.
 
 
 @dataclass(frozen=True)
@@ -81,6 +82,8 @@ class RobotStatus:
     received: float
     mode_machine: int
     sequence: int
+    down_presses: int = 0
+    up_presses: int = -1
 
 
 @dataclass(frozen=True)
@@ -281,6 +284,18 @@ class StateDecoder:
                 raise ValueError("Expected unlocked 29-DOF G1 (mode_machine=5), PR coordinates")
             if (self.crc.Crc(message) if checksum is None else checksum) != message.crc:
                 raise ValueError("LowState CRC mismatch")
+            if self.last_tick is not None:
+                # HG tick is uint32. A small forward delta may cross zero;
+                # reverse/replayed packets and the ambiguous half-range delta
+                # cannot refresh sensor freshness or overwrite stop buttons.
+                # Do not automatically rebase on a robot restart: retain the
+                # last valid state so the existing watchdog enters damping.
+                tick_delta = (int(message.tick) - self.last_tick) & 0xffffffff
+                if tick_delta >= 0x80000000:
+                    raise ValueError(
+                        "Non-forward LowState tick: current=%d previous=%d delta=%d "
+                        "(out-of-order, restart or ambiguous half-range)" %
+                        (message.tick, self.last_tick, tick_delta))
             q = np.array([motor.q for motor in message.motor_state[:29]], dtype=np.float32)
             dq = np.array([motor.dq for motor in message.motor_state[:29]], dtype=np.float32)
             quaternion = np.array(message.imu_state.quaternion, dtype=np.float32)
@@ -301,7 +316,7 @@ class StateDecoder:
 class SharedRobotState:
     """Latest validated state only; sender never waits for the receiver lock."""
     def __init__(self, context):
-        self.data = context.Array("d", 72)
+        self.data = context.Array("d", 74)
         self.stop = context.Event()
         self.failed = context.Value("i", 0, lock=False)
         self.bad_states = context.Value("Q", 0, lock=False)
@@ -313,6 +328,17 @@ class SharedRobotState:
     def publish(self, state):
         with self.data.get_lock():
             data = np.frombuffer(self.data.get_obj(), dtype=np.float64)
+            previous_keys = int(data[68])
+            down = bool(state.keys & L2 and state.keys & DOWN)
+            was_down = bool(previous_keys & L2 and previous_keys & DOWN)
+            # Preserve a received stop edge even if a release packet arrives
+            # before the sender next reads this latest-state buffer.
+            if down and not was_down:
+                data[72] += 1
+            up = bool(state.keys & L2 and state.keys & UP)
+            was_up = bool(previous_keys & L2 and previous_keys & UP)
+            if up and not was_up:
+                data[73] += 1
             data[:29], data[29:58] = state.q, state.dq
             data[58:62], data[62:65] = state.quaternion, state.gyro
             data[65:68] = state.axes
@@ -334,7 +360,8 @@ class SharedRobotState:
             lock.release()
         return RobotState(data[:29].astype(np.float32), data[29:58].astype(np.float32),
                           data[58:62].astype(np.float32), data[62:65].astype(np.float32),
-                          int(data[68]), tuple(data[65:68]), data[69], int(data[70]))
+                          int(data[68]), tuple(data[65:68]), data[69], int(data[70]),
+                          int(data[73]))
 
     def read_status(self, previous):
         """Sender reads only buttons, timestamp and machine mode, without arrays."""
@@ -346,7 +373,8 @@ class SharedRobotState:
             sequence = int(data[71])
             if sequence == self._last_status_sequence:
                 return previous
-            result = RobotStatus(int(data[68]), data[69], int(data[70]), sequence)
+            result = RobotStatus(int(data[68]), data[69], int(data[70]), sequence,
+                                 int(data[72]), int(data[73]))
             self._last_status_sequence = sequence
             return result
         finally:

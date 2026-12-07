@@ -1,6 +1,6 @@
 """CPU inference contract for the exported G1 cane V6 policy.
 
-Only the 50 Hz inference worker owns these objects. The 1000 Hz command sender
+Only the 50 Hz inference worker owns these objects. The 500 Hz command sender
 must never run inference, shift observation history, or mutate recurrent state.
 The exported model already includes the learned observation normalization.
 """
@@ -132,7 +132,7 @@ class CanePolicy:
         options.intra_op_num_threads = 4
         options.inter_op_num_threads = 1
         options.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
-        # Avoid idle inference workers competing with the 1 kHz sender.
+        # Avoid idle inference workers competing with the 500 Hz sender.
         options.add_session_config_entry("session.intra_op.allow_spinning", "0")
         options.add_session_config_entry("session.inter_op.allow_spinning", "0")
         self.session = ort.InferenceSession(
